@@ -1,0 +1,6 @@
+# Local workflow guide (screenshots + PDF), not part of the modules
+docs/
+
+# Python bytecode
+__pycache__/
+*.pyc

@@ -59,6 +59,9 @@
                         <option t-foreach="this.coaches" t-as="coach" t-key="coach.id" t-att-value="coach.id"
                                 t-att-selected="coach.id === this.state.coachId" t-out="coach.name"/>
                     </select>
+                    <button type="button" class="btn btn-sm btn-info o_gym_view_calendar"
+                            title="See every coach and every slot of the branch at once"
+                            t-on-click="this.openCalendar">📅 View</button>
                     <small class="text-muted">(Branch Filtered)</small>
                     <i t-if="this.state.loadingSlots" class="fa fa-spinner fa-spin"/>
                 </div>

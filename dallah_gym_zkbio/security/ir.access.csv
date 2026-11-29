@@ -8,3 +8,6 @@ access_zkbio_access_group_system,zkbio.access.group system,zkbio.access.group,ba
 access_zkbio_device_cashier,zkbio.device cashier,zkbio.device,dallah_gym_core.group_gym_cashier,r,
 access_zkbio_device_manager,zkbio.device manager,zkbio.device,dallah_gym_core.group_gym_manager,crud,
 access_zkbio_device_system,zkbio.device system,zkbio.device,base.group_system,crud,
+access_zkbio_device_command_manager,zkbio.device.command manager,zkbio.device.command,dallah_gym_core.group_gym_manager,crud,
+access_zkbio_device_command_system,zkbio.device.command system,zkbio.device.command,base.group_system,crud,
+access_zkbio_biometric_template_system,zkbio.biometric.template system,zkbio.biometric.template,base.group_system,crud,

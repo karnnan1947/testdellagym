@@ -10,12 +10,40 @@
                 <app data-string="Gym Biometric Turnstile Settings" string="Gym Biometric Turnstile Settings"
                      name="dallah_gym_zkbio" logo="/dallah_gym_core/static/description/icon.png"
                      groups="base.group_system">
-                    <block title="ZKBio CVSecurity 6.0.0_R Connection (Allied API)" name="zkbio_connection">
-                        <setting id="zkbio_server" string="Server Host / IP" help="Host IP and REST API port of the ZKBio CVSecurity server.">
-                            <div class="d-flex gap-2 align-items-center">
-                                <field name="zkbio_server_ip" placeholder="192.168.1.100"/>
+                    <field name="zkbio_central_needed" invisible="1"/>
+                    <field name="zkbio_adms_needed" invisible="1"/>
+                    <block title="Turnstile Connection Mode" name="zkbio_mode">
+                        <setting id="zkbio_connection_mode" string="Connection Mode"
+                                 help="Default for every branch. A branch can override it on its form (Turnstile Connection), e.g. Ladies branches on direct terminals and Men's branches on the central ZKBio server.">
+                            <field name="zkbio_connection_mode" widget="radio"/>
+                            <div class="mt-2">
+                                <button name="action_open_zkbio_branch_mapping" type="object" string="Per-Branch Connection &amp; Gate Mapping"
+                                        class="btn-link p-0" icon="oi-arrow-right"/>
+                            </div>
+                        </setting>
+                        <setting id="zkbio_push_mode" string="Turnstile Update Mode"
+                                 help="How membership changes reach the ZKBio servers (direct terminals always pick their changes up on their next poll).">
+                            <field name="zkbio_push_mode"/>
+                            <div class="mt-2">
+                                <button name="action_zkbio_resync_all" type="object" string="Re-send All Active Members &amp; Staff"
+                                        class="btn-secondary" icon="fa-refresh"
+                                        confirm="Re-send every active member and gate staff to their turnstiles now (use it after changing a connection mode)?"/>
+                            </div>
+                        </setting>
+                    </block>
+
+                    <block title="Centralized ZKBio CVSecurity 6.0.0_R Server (Allied API)" name="zkbio_connection"
+                           invisible="not zkbio_central_needed">
+                        <setting id="zkbio_server" string="Server Host / IP / DDNS URL"
+                                 help="Head-office ZKBio CVSecurity server: Static IP, DDNS name or full https:// URL. A full URL is used as typed (no port added).">
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <field name="zkbio_server_ip" placeholder="https://zkbio.dallahgym.qa or 203.0.113.10"/>
                                 <span>Port:</span>
                                 <field name="zkbio_server_port" placeholder="8098" class="w-25"/>
+                            </div>
+                            <div class="mt-1">
+                                <field name="zkbio_skip_ssl_verify"/>
+                                <label for="zkbio_skip_ssl_verify" class="o_light_label"/>
                             </div>
                         </setting>
                         <setting id="zkbio_token" string="API Bearer Token" help="Security AppKey / Bearer token and request timeout.">
@@ -33,27 +61,49 @@
                                         class="btn-secondary"/>
                             </div>
                         </setting>
-                        <setting id="zkbio_push_mode" string="Turnstile Update Mode"
-                                 help="How membership changes reach the turnstile server.">
-                            <field name="zkbio_push_mode"/>
-                        </setting>
                         <setting id="zkbio_webhook" string="Webhook Secret Token"
                                  help="Header X-ZKBio-Token expected on /zkbio/webhook/event (real-time scan push).">
                             <field name="zkbio_webhook_secret" password="True"/>
                         </setting>
                     </block>
+
+                    <block title="Direct Individual Terminals (ADMS Cloud Push - no PC at the branch)" name="zkbio_adms"
+                           invisible="not zkbio_adms_needed">
+                        <setting id="zkbio_adms_endpoint" string="Terminal Cloud Server Settings"
+                                 help="Enter these values on each ProFace X [P] terminal (COMM. > Cloud Server Setting). The terminal only needs normal internet access: no static IP at the branch.">
+                            <div class="d-flex flex-column gap-1">
+                                <div>Server Address: <strong><field name="zkbio_adms_server_address" readonly="1" class="d-inline"/></strong></div>
+                                <div>Server Port: <strong>443</strong> | Enable Domain Name: <strong>ON</strong> | HTTPS: <strong>ON</strong></div>
+                                <div class="text-muted small">Endpoint: <field name="zkbio_adms_endpoint_url" readonly="1" class="d-inline"/></div>
+                                <div class="text-muted small">On a multi-database server, the reverse proxy must pick this database for /iclock/* (db-filter or X-Odoo-Database header).</div>
+                            </div>
+                        </setting>
+                        <setting id="zkbio_adms_devices" string="Direct Terminals"
+                                 help="A terminal that contacts Odoo for the first time appears as Pending Registration: set its branch and confirm it.">
+                            <div class="d-flex flex-column gap-1">
+                                <div><field name="zkbio_adms_device_count" readonly="1" class="d-inline"/> confirmed terminal(s),
+                                    <field name="zkbio_adms_pending_count" readonly="1" class="d-inline"/> pending registration</div>
+                                <button name="action_open_adms_devices" type="object" string="Direct Terminals"
+                                        class="btn-link p-0" icon="oi-arrow-right"/>
+                            </div>
+                        </setting>
+                    </block>
+
                     <block title="Branch Gate Door Mapping" name="zkbio_branch_mapping">
                         <div class="col-12 px-3">
                             <field name="zkbio_branch_ids" readonly="1" nolabel="1">
                                 <list>
                                     <field name="name" string="Branch Name"/>
+                                    <field name="zkbio_branch_mode" string="Connection"/>
+                                    <field name="zkbio_effective_mode" string="Effective"/>
                                     <field name="zkbio_group_id" string="ZKBio Access Group"/>
-                                    <field name="zkbio_gate_device_ids" string="Turnstile Devices" widget="many2many_tags"/>
+                                    <field name="zkbio_gate_device_ids" string="ZKBio Devices" widget="many2many_tags"/>
+                                    <field name="zkbio_adms_device_ids" string="Direct Terminals" widget="many2many_tags"/>
                                     <field name="zkbio_mapping_warning" string="Check"/>
                                 </list>
                             </field>
-                            <button name="action_fetch_zkbio_catalog" type="object"
-                                    string="Fetch Access Groups &amp; Devices from ZKBio" class="btn-secondary me-2"/>
+                            <button name="action_fetch_zkbio_catalog" type="object" invisible="not zkbio_central_needed"
+                                    string="Fetch Access Groups &amp; Devices from Central ZKBio" class="btn-secondary me-2"/>
                             <button name="action_open_zkbio_branch_mapping" type="object" string="Edit Branch Mapping"
                                     class="btn-link" icon="oi-arrow-right"/>
                         </div>

@@ -1,6 +1,6 @@
 {
     'name': 'Dallah Gym Core - Membership & Operations',
-    'version': '20.0.1.0.0',
+    'version': '20.0.1.1.0',
     'category': 'Services/Gym Management',
     'summary': 'Gym membership contracts, unified Sales & POS service engine, coach split shifts, '
                'PT bookings, freeze wizard, expiry reminders, pro-rata refunds and turnstile check-ins.',

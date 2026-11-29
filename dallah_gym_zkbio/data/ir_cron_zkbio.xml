@@ -16,4 +16,12 @@
         <field name="interval_number">1</field>
         <field name="interval_type">days</field>
     </record>
+    <record id="ir_cron_zkbio_adms_housekeeping" model="ir.cron">
+        <field name="name">Gym: Direct Terminals - Offline Check &amp; Command Re-send</field>
+        <field name="model_id" ref="model_zkbio_device"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_adms_housekeeping()</field>
+        <field name="interval_number">5</field>
+        <field name="interval_type">minutes</field>
+    </record>
 </odoo>

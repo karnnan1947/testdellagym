@@ -11,6 +11,8 @@
                 </header>
                 <field name="create_date" string="Queued On"/>
                 <field name="partner_id"/>
+                <field name="employee_id" optional="show"/>
+                <field name="target_label" optional="show"/>
                 <field name="action_type"/>
                 <field name="retry_count"/>
                 <field name="last_attempt"/>
@@ -36,7 +38,9 @@
                 <sheet>
                     <group>
                         <group>
-                            <field name="partner_id" readonly="1"/>
+                            <field name="partner_id" readonly="1" invisible="not partner_id"/>
+                            <field name="employee_id" readonly="1" invisible="not employee_id"/>
+                            <field name="target_label"/>
                             <field name="action_type" readonly="1"/>
                         </group>
                         <group>
@@ -61,10 +65,12 @@
         <field name="arch" type="xml">
             <search>
                 <field name="partner_id"/>
+                <field name="employee_id"/>
                 <filter name="not_done" string="Pending / Failed" domain="[('state', '!=', 'done')]"/>
                 <filter name="failed" string="Failed" domain="[('state', '=', 'failed')]"/>
                 <separator/>
                 <filter name="group_action" string="Action" context="{'group_by': 'action_type'}"/>
+                <filter name="group_target" string="ZKBio Server" context="{'group_by': 'target_key'}"/>
                 <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
             </search>
         </field>
@@ -87,6 +93,7 @@
             <list decoration-danger="missing_in_zkbio">
                 <field name="name"/>
                 <field name="zkbio_id"/>
+                <field name="server_branch_id" optional="show"/>
                 <field name="branch_ids" widget="many2many_tags"/>
                 <field name="missing_in_zkbio"/>
                 <field name="last_synced"/>
@@ -103,6 +110,7 @@
                 <field name="name"/>
                 <field name="zkbio_id"/>
                 <field name="serial_number"/>
+                <field name="server_branch_id" optional="show"/>
                 <field name="branch_ids" widget="many2many_tags"/>
                 <field name="missing_in_zkbio"/>
                 <field name="last_synced"/>
@@ -116,10 +124,43 @@
         <field name="res_model">zkbio.access.group</field>
         <field name="view_mode">list,form</field>
     </record>
+    <record id="view_zkbio_device_form" model="ir.ui.view">
+        <field name="name">zkbio.device.form</field>
+        <field name="model">zkbio.device</field>
+        <field name="arch" type="xml">
+            <form>
+                <sheet>
+                    <field name="active" invisible="1"/>
+                    <field name="source" invisible="1"/>
+                    <div class="oe_title">
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="zkbio_id" required="source == 'zkbio'"/>
+                            <field name="serial_number"/>
+                            <field name="server_branch_id"/>
+                        </group>
+                        <group>
+                            <field name="branch_ids" widget="many2many_tags"/>
+                            <field name="missing_in_zkbio"/>
+                            <field name="last_synced"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
     <record id="action_zkbio_device" model="ir.actions.act_window">
         <field name="name">ZKBio Devices</field>
         <field name="res_model">zkbio.device</field>
         <field name="view_mode">list,form</field>
+        <field name="domain">[('source', '=', 'zkbio')]</field>
+        <field name="context">{'default_source': 'zkbio'}</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_zkbio_device_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_zkbio_device_form')})]"/>
     </record>
     <menuitem id="menu_zkbio_access_group" name="ZKBio Access Groups" parent="dallah_gym_core.menu_gym_config"
               action="action_zkbio_access_group" sequence="52" groups="dallah_gym_core.group_gym_manager"/>

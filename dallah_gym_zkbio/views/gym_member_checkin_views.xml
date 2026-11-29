@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_gym_member_checkin_list_zkbio" model="ir.ui.view">
+        <field name="name">gym.member.checkin.list.zkbio</field>
+        <field name="model">gym.member.checkin</field>
+        <field name="inherit_id" ref="dallah_gym_core.view_gym_member_checkin_list"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="employee_id" optional="show"/>
+                <field name="person_type" optional="show"/>
+                <field name="device_pin" optional="hide"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_gym_member_checkin_search_zkbio" model="ir.ui.view">
+        <field name="name">gym.member.checkin.search.zkbio</field>
+        <field name="model">gym.member.checkin</field>
+        <field name="inherit_id" ref="dallah_gym_core.view_gym_member_checkin_search"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='partner_id']" position="after">
+                <field name="employee_id"/>
+                <field name="device_pin"/>
+            </xpath>
+            <xpath expr="//filter[@name='denied']" position="after">
+                <separator/>
+                <filter name="members" string="Members" domain="[('person_type', '=', 'member')]"/>
+                <filter name="staff" string="Staff" domain="[('person_type', '=', 'staff')]"/>
+                <filter name="unknown" string="Unknown User" domain="[('person_type', '=', 'unknown')]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

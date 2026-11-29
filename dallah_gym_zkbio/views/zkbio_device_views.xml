@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ============ Direct (ADMS) terminals ============ -->
+    <record id="view_zkbio_adms_device_list" model="ir.ui.view">
+        <field name="name">zkbio.device.adms.list</field>
+        <field name="model">zkbio.device</field>
+        <field name="priority">20</field>
+        <field name="arch" type="xml">
+            <list decoration-success="state == 'online'" decoration-danger="state == 'offline'"
+                  decoration-muted="state == 'draft'">
+                <field name="name"/>
+                <field name="serial_number"/>
+                <field name="adms_branch_id"/>
+                <field name="state" widget="badge" decoration-success="state == 'online'"
+                       decoration-danger="state == 'offline'" decoration-info="state == 'confirmed'"
+                       decoration-warning="state == 'draft'"/>
+                <field name="last_seen"/>
+                <field name="ip_address" optional="show"/>
+                <field name="firmware_version" optional="hide"/>
+                <field name="device_user_count" optional="show"/>
+                <field name="pending_command_count" optional="show"/>
+                <field name="error_command_count" optional="hide"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_zkbio_adms_device_form" model="ir.ui.view">
+        <field name="name">zkbio.device.adms.form</field>
+        <field name="model">zkbio.device</field>
+        <field name="priority">20</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_confirm" type="object" string="Confirm Terminal" class="btn-primary"
+                            invisible="state != 'draft' or not id"/>
+                    <button name="action_sync_all_persons" type="object" string="Load Branch Members &amp; Staff"
+                            invisible="state == 'draft'"
+                            confirm="Queue every member and staff allowed at this branch to the terminal?"/>
+                    <button name="action_query_info" type="object" string="Query Info" invisible="state == 'draft'"/>
+                    <button name="action_unlock" type="object" string="Unlock Door" invisible="state == 'draft'"/>
+                    <button name="action_reboot" type="object" string="Reboot" invisible="state == 'draft'"
+                            confirm="Reboot the terminal on its next poll?"/>
+                    <button name="action_reset_to_draft" type="object" string="Suspend (Reject Terminal)"
+                            invisible="state == 'draft'"
+                            confirm="The terminal will be refused until it is confirmed again. Continue?"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,confirmed,online,offline"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_commands" type="object" class="oe_stat_button" icon="fa-terminal">
+                            <field name="pending_command_count" widget="statinfo" string="Pending Commands"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archived" bg_color="text-bg-danger" invisible="active"/>
+                    <field name="source" invisible="1"/>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title">
+                        <h1><field name="name" placeholder="e.g. ProFace BBM Entry"/></h1>
+                    </div>
+                    <group>
+                        <group string="Terminal">
+                            <field name="serial_number" required="1" placeholder="Serial number (SN) shown on the terminal"/>
+                            <field name="adms_branch_id" required="state != 'draft'" options="{'no_create': True}"/>
+                            <field name="tz"/>
+                            <field name="last_seen"/>
+                            <field name="ip_address"/>
+                            <field name="firmware_version"/>
+                        </group>
+                        <group string="Protocol">
+                            <field name="heartbeat_interval"/>
+                            <field name="transaction_interval"/>
+                            <field name="trans_flag"/>
+                            <field name="auth_token" password="True" groups="base.group_system"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Commands" name="commands">
+                            <field name="command_ids" readonly="1">
+                                <list limit="40" decoration-success="state == 'done'" decoration-danger="state == 'error'"
+                                      decoration-warning="state in ('pending', 'sent')" decoration-muted="state == 'cancelled'">
+                                    <field name="id" string="ID"/>
+                                    <field name="create_date" string="Queued"/>
+                                    <field name="command_type"/>
+                                    <field name="pin"/>
+                                    <field name="partner_id" optional="show"/>
+                                    <field name="employee_id" optional="hide"/>
+                                    <field name="summary"/>
+                                    <field name="state" widget="badge"/>
+                                    <field name="return_code" optional="show"/>
+                                    <field name="ack_date" optional="hide"/>
+                                </list>
+                            </field>
+                        </page>
+                        <page string="Device Info" name="info">
+                            <group>
+                                <group>
+                                    <field name="device_user_count"/>
+                                    <field name="device_face_count"/>
+                                    <field name="device_fp_count"/>
+                                    <field name="device_transaction_count"/>
+                                    <field name="last_info_date"/>
+                                </group>
+                            </group>
+                            <field name="last_info_raw" nolabel="1"/>
+                        </page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_zkbio_adms_device_search" model="ir.ui.view">
+        <field name="name">zkbio.device.adms.search</field>
+        <field name="model">zkbio.device</field>
+        <field name="priority">20</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <field name="serial_number"/>
+                <field name="adms_branch_id"/>
+                <filter name="pending_registration" string="Pending Registration" domain="[('state', '=', 'draft')]"/>
+                <filter name="online" string="Online" domain="[('state', '=', 'online')]"/>
+                <filter name="offline" string="Offline" domain="[('state', '=', 'offline')]"/>
+                <separator/>
+                <filter name="archived" string="Archived" domain="[('active', '=', False)]"/>
+                <separator/>
+                <filter name="group_branch" string="Branch" context="{'group_by': 'adms_branch_id'}"/>
+                <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_zkbio_adms_device" model="ir.actions.act_window">
+        <field name="name">Direct Terminals (ADMS)</field>
+        <field name="res_model">zkbio.device</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('source', '=', 'adms')]</field>
+        <field name="context">{'default_source': 'adms'}</field>
+        <field name="search_view_id" ref="view_zkbio_adms_device_search"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('view_zkbio_adms_device_list')}),
+            (0, 0, {'view_mode': 'form', 'view_id': ref('view_zkbio_adms_device_form')})]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No direct terminal yet</p>
+            <p>Set the Cloud Server of each ProFace X [P] terminal to this Odoo address (port 443, HTTPS).
+                It then appears here as Pending Registration: pick its branch and confirm it.</p>
+        </field>
+    </record>
+
+    <!-- ============ Terminal commands ============ -->
+    <record id="view_zkbio_device_command_list" model="ir.ui.view">
+        <field name="name">zkbio.device.command.list</field>
+        <field name="model">zkbio.device.command</field>
+        <field name="arch" type="xml">
+            <list create="0" decoration-success="state == 'done'" decoration-danger="state == 'error'"
+                  decoration-warning="state in ('pending', 'sent')" decoration-muted="state == 'cancelled'">
+                <header>
+                    <button name="action_retry" type="object" string="Retry"/>
+                    <button name="action_cancel" type="object" string="Cancel"/>
+                </header>
+                <field name="id" string="ID"/>
+                <field name="create_date" string="Queued"/>
+                <field name="device_id"/>
+                <field name="branch_id" optional="show"/>
+                <field name="command_type"/>
+                <field name="pin"/>
+                <field name="partner_id" optional="show"/>
+                <field name="employee_id" optional="show"/>
+                <field name="summary" optional="show"/>
+                <field name="attempts" optional="hide"/>
+                <field name="sent_date" optional="hide"/>
+                <field name="ack_date" optional="hide"/>
+                <field name="return_code" optional="show"/>
+                <field name="state" widget="badge" decoration-success="state == 'done'"
+                       decoration-danger="state == 'error'" decoration-warning="state in ('pending', 'sent')"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_zkbio_device_command_form" model="ir.ui.view">
+        <field name="name">zkbio.device.command.form</field>
+        <field name="model">zkbio.device.command</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_retry" type="object" string="Retry" invisible="state in ('pending', 'done')"/>
+                    <button name="action_cancel" type="object" string="Cancel" invisible="state not in ('pending', 'sent')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="pending,sent,done"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="device_id" readonly="id" options="{'no_create': True}"/>
+                            <field name="command_type" readonly="id"/>
+                            <field name="pin" readonly="id"/>
+                            <field name="partner_id" readonly="1"/>
+                            <field name="employee_id" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="attempts" readonly="1"/>
+                            <field name="sent_date" readonly="1"/>
+                            <field name="ack_date" readonly="1"/>
+                            <field name="return_code" readonly="1"/>
+                            <field name="response" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Command">
+                        <field name="command_text" nolabel="1" colspan="2" readonly="id" groups="base.group_system"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_zkbio_device_command_search" model="ir.ui.view">
+        <field name="name">zkbio.device.command.search</field>
+        <field name="model">zkbio.device.command</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="device_id"/>
+                <field name="pin"/>
+                <field name="partner_id"/>
+                <field name="employee_id"/>
+                <filter name="not_done" string="Pending / Sent / Error" domain="[('state', 'in', ('pending', 'sent', 'error'))]"/>
+                <filter name="error" string="Error" domain="[('state', '=', 'error')]"/>
+                <separator/>
+                <filter name="group_device" string="Terminal" context="{'group_by': 'device_id'}"/>
+                <filter name="group_type" string="Type" context="{'group_by': 'command_type'}"/>
+                <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_zkbio_device_command" model="ir.actions.act_window">
+        <field name="name">Terminal Commands</field>
+        <field name="res_model">zkbio.device.command</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_not_done': 1}</field>
+    </record>
+
+    <!-- ============ Biometric templates ============ -->
+    <record id="view_zkbio_biometric_template_list" model="ir.ui.view">
+        <field name="name">zkbio.biometric.template.list</field>
+        <field name="model">zkbio.biometric.template</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0">
+                <field name="pin"/>
+                <field name="partner_id"/>
+                <field name="employee_id"/>
+                <field name="table_name"/>
+                <field name="template_key"/>
+                <field name="source_device_id"/>
+                <field name="write_date" string="Updated"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_zkbio_biometric_template" model="ir.actions.act_window">
+        <field name="name">Biometric Templates</field>
+        <field name="res_model">zkbio.biometric.template</field>
+        <field name="view_mode">list</field>
+    </record>
+
+    <menuitem id="menu_zkbio_adms_device" name="Direct Terminals (ADMS)" parent="dallah_gym_core.menu_gym_config"
+              action="action_zkbio_adms_device" sequence="55" groups="dallah_gym_core.group_gym_manager"/>
+    <menuitem id="menu_zkbio_device_command" name="Terminal Commands" parent="dallah_gym_core.menu_gym_config"
+              action="action_zkbio_device_command" sequence="56" groups="dallah_gym_core.group_gym_manager"/>
+    <menuitem id="menu_zkbio_biometric_template" name="Biometric Templates" parent="dallah_gym_core.menu_gym_config"
+              action="action_zkbio_biometric_template" sequence="57" groups="base.group_system"/>
+</odoo>

@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates id="template" xml:space="preserve">
+    <t t-name="dallah_gym_pos.CoachCalendarDialog">
+        <Dialog size="'xl'" contentClass="'o_gym_coach_calendar'">
+            <t t-set-slot="header">
+                <div class="d-flex w-100 flex-wrap align-items-center gap-2">
+                    <h4 class="modal-title m-0">📅 COACH CALENDAR</h4>
+                    <small class="text-muted">
+                        PT package: <t t-out="this.props.totalSessions"/> session(s)
+                        | <t t-out="this.props.startDate"/>
+                        <t t-if="this.props.endDate"> ➔ <t t-out="this.props.endDate"/></t>
+                    </small>
+                    <button type="button" class="btn-close ms-auto" aria-label="Close" t-on-click="this.props.close"/>
+                </div>
+            </t>
+
+            <!-- Toolbar -->
+            <div class="o_gym_cal_toolbar d-flex flex-wrap align-items-center gap-2 mb-2">
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn o_gym_cal_mode_package" t-att-class="this.isDayMode ? 'btn-outline-primary' : 'btn-primary'"
+                            t-on-click="() => this.setMode('package')">Package Availability</button>
+                    <button type="button" class="btn o_gym_cal_mode_day" t-att-class="this.isDayMode ? 'btn-primary' : 'btn-outline-primary'"
+                            t-on-click="() => this.setMode('day')">Day Calendar</button>
+                </div>
+                <select class="form-select w-auto o_gym_cal_branch" t-att-disabled="this.props.branchLocked"
+                        t-on-change="this.onBranchChange">
+                    <option t-foreach="this.props.branches" t-as="branch" t-key="branch.id" t-att-value="branch.id"
+                            t-att-selected="branch.id === this.state.branchId" t-out="branch.name"/>
+                </select>
+                <input type="search" class="form-control w-auto o_gym_cal_search" placeholder="Search coach..."
+                       t-att-value="this.state.search" t-on-input="this.onSearchInput"/>
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-sm o_gym_cal_shift_all" t-att-class="this.state.shift === 'all' ? 'btn-secondary' : 'btn-outline-secondary'"
+                            t-on-click="() => this.setShift('all')">All Hours</button>
+                    <button type="button" class="btn btn-sm o_gym_cal_shift_morning" t-att-class="this.state.shift === 'morning' ? 'btn-secondary' : 'btn-outline-secondary'"
+                            t-on-click="() => this.setShift('morning')">Morning</button>
+                    <button type="button" class="btn btn-sm o_gym_cal_shift_evening" t-att-class="this.state.shift === 'evening' ? 'btn-secondary' : 'btn-outline-secondary'"
+                            t-on-click="() => this.setShift('evening')">Evening</button>
+                </div>
+                <div class="form-check form-switch m-0">
+                    <input type="checkbox" class="form-check-input" id="o_gym_cal_available_only"
+                           t-att-checked="this.state.availableOnly" t-on-change="this.toggleAvailableOnly"/>
+                    <label class="form-check-label" for="o_gym_cal_available_only">Available Only</label>
+                </div>
+                <i t-if="this.state.loading" class="fa fa-spinner fa-spin"/>
+            </div>
+
+            <div t-if="this.isDayMode" class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <button type="button" class="btn btn-sm btn-secondary o_gym_cal_prev" t-on-click="() => this.shiftDay(-1)">‹ Prev</button>
+                <input type="date" class="form-control form-control-sm w-auto" t-att-value="this.state.date"
+                       t-on-change="this.onDateChange"/>
+                <button type="button" class="btn btn-sm btn-secondary o_gym_cal_today" t-on-click="this.goToday">Today</button>
+                <button type="button" class="btn btn-sm btn-secondary o_gym_cal_next" t-on-click="() => this.shiftDay(1)">Next ›</button>
+                <strong class="ms-2" t-out="this.dayLabel"/>
+                <small class="text-muted">(a slot picked here is re-checked for the whole package)</small>
+            </div>
+            <div t-else="" class="small text-muted mb-2">
+                A green slot means the coach is free at that hour for all <t t-out="this.props.totalSessions"/>
+                session(s) of the package. Click it to select the coach and the slot.
+            </div>
+
+            <div t-if="this.state.error" class="alert alert-danger py-2" t-out="this.state.error"/>
+
+            <!-- Coach x slot matrix -->
+            <t t-set="rows" t-value="this.rows"/>
+            <t t-set="columns" t-value="this.columns"/>
+            <div class="o_gym_cal_scroll">
+                <table class="table table-sm o_gym_cal_table mb-0">
+                    <thead>
+                        <tr>
+                            <th class="o_gym_cal_coach">
+                                Coach <small class="text-muted fw-normal">(<t t-out="rows.length"/> / <t t-out="this.totalCoaches"/>)</small>
+                            </th>
+                            <th t-foreach="columns" t-as="col" t-key="col.hour" class="text-center" t-att-title="col.label">
+                                <t t-out="col.short_label"/>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr t-foreach="rows" t-as="row" t-key="row.coach_id">
+                            <th class="o_gym_cal_coach">
+                                <span t-out="row.coach_name"/>
+                                <span class="badge ms-1" t-att-class="row.freeCount ? 'text-bg-success' : 'text-bg-secondary'"
+                                      t-att-title="row.freeCount + ' free slot(s)'" t-out="row.freeCount"/>
+                            </th>
+                            <td t-foreach="row.cells" t-as="cell" t-key="cell.hour" class="o_gym_cal_td">
+                                <button t-if="this.isFree(cell)" type="button" class="btn btn-sm w-100 o_gym_cal_btn"
+                                        t-att-class="this.cellClass(row, cell)" t-att-title="this.cellTitle(row, cell)"
+                                        t-on-click="() => this.selectCell(row, cell)">
+                                    <t t-if="this.isSelected(row, cell)">✔ Selected</t>
+                                    <t t-else="">🟢 Free</t>
+                                </button>
+                                <div t-elif="cell.booked" class="o_gym_cal_cell" t-att-class="this.cellClass(row, cell)"
+                                     t-att-title="this.cellTitle(row, cell)">
+                                    🔴 <t t-out="this.bookedLabel(cell)"/>
+                                </div>
+                                <div t-else="" class="o_gym_cal_cell o_gym_cal_off" t-att-title="this.cellTitle(row, cell)">Off shift</div>
+                            </td>
+                        </tr>
+                        <tr t-if="!rows.length and !this.state.loading">
+                            <td t-att-colspan="columns.length + 1" class="text-center text-muted py-4">
+                                No coach matches the filters.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <t t-set-slot="footer">
+                <div class="d-flex flex-wrap align-items-center gap-3 me-auto small">
+                    <span><span class="o_gym_cal_legend o_gym_cal_legend_free"/> Free (click to select)</span>
+                    <span><span class="o_gym_cal_legend o_gym_cal_legend_booked"/> Booked</span>
+                    <span><span class="o_gym_cal_legend o_gym_cal_legend_off"/> Off shift</span>
+                </div>
+                <button type="button" class="btn btn-secondary btn-lg" t-on-click="this.props.close">Close</button>
+            </t>
+        </Dialog>
+    </t>
+</templates>

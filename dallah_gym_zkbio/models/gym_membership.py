@@ -1,4 +1,4 @@
-from odoo import models
+from odoo import api, models
 
 
 class GymMembership(models.Model):
@@ -34,3 +34,10 @@ class GymMembership(models.Model):
 
     def _cron_process_zkbio_sync(self):
         return self.env['zkbio.api.service']._cron_process_zkbio_sync()
+
+    @api.model
+    def _cron_restore_frozen_memberships(self):
+        res = super()._cron_restore_frozen_memberships()
+        # Direct terminals have no validity dates: load plans that start today, remove expired ones
+        self.env['zkbio.api.service']._cron_adms_reconcile()
+        return res

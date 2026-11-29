@@ -148,6 +148,7 @@
         <li><b>Gold / Diamond / Watches / Money:</b> Do not bring valuables or expensive items to the branch. The whole gym management and staff are not responsible for any loss or misplacement.</li>
         <li><b>Photography &amp; Video Taking or Video Calling:</b> Are strictly prohibited in any Ladies Gym branches.</li>
         <li><b>Personal Trainer Selection:</b> The client has the right to choose her personal trainer. However, in the event of an emergency, unavailability, or travel of the selected trainer, the gym management reserves the right to assign an alternative trainer based on availability, and the client is not entitled to request a refund.</li>
+        <li><b>Branch Access:</b> Ladies gym membership is valid ONLY at the enrolled branch where payment was made (e.g., Ladies Umm Salal Mohamed or Ladies Al-Markhiya). Cross-access between Ladies Gym branches is strictly prohibited.</li>
       </ol>
     </td>
             <td class="gr_ar">
@@ -167,6 +168,7 @@
         <li><b>الذهب / الألماس / الساعات / النقود:</b> يُرجى عدم إحضار المقتنيات الثمينة أو الأغراض باهظة الثمن إلى الفرع. ولا تتحمل إدارة النادي بالكامل ولا طاقم العمل أي مسؤولية عن أي فقدان أو ضياع.</li>
         <li><b>التصوير الفوتوغرافي وتصوير الفيديو أو مكالمات الفيديو:</b> ممنوعة منعاً باتاً في جميع فروع نوادي السيدات.</li>
         <li><b>اختيار المدربة الشخصية:</b> يحق للعميلة اختيار المدربة الشخصية للتدريب، وفي حال حصول أي ظرف طارئ للمدربة أو عدم تواجدها او سفرها، يحق لإدارة الصالة توفير مدربة أخرى بديلة حسب المتوفر ولايحق للعميلة طلب استرداد المبلغ.</li>
+        <li><b>صلاحية الفروع:</b> اشتراك صالة السيدات صالح فقط في الفرع المسجل والمدفوع به (أم صلال محمد أو المرخية)، ولا يُسمح بالدخول بين فروع صالات السيدات.</li>
       </ol>
     </td>
         </tr></table>
@@ -213,6 +215,8 @@
         .gr_words { margin-top: 4mm; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd; padding: 2.5mm 0; line-height: 1.6; }
         .gr_bottom { position: absolute; left: 0; right: 0; bottom: 0; }
         .gr_agree { line-height: 1.6; }
+        .gr_branch_only { margin-bottom: 2mm; padding: 1.2mm 3mm; border: 1px solid #111; font-size: 12px; line-height: 1.5; }
+        .gr_branch_only .ar { display: inline; direction: rtl; }
         .gr_sign { margin-top: 12mm; text-align: right; }
         .gr_sign div { display: inline-block; width: 48%; border-top: 1px solid #111; padding-top: 1.5mm; font-size: 11.5px; text-align: left; }
         .gr_cg { margin-top: 5mm; margin-bottom: 4mm; font-style: italic; border: 1px solid #111; padding: 1.2mm 4mm; font-size: 12px; line-height: 1.5; text-align: center; }
@@ -283,6 +287,7 @@
                     <div t-if="words[1]" class="ar"><t t-out="words[1]"/></div></div>
                 <div class="gr_bottom">
                     <div class="gr_agree">
+                        <div t-if="ladies" class="gr_branch_only">Valid ONLY at the enrolled branch<t t-if="branch">: <b t-out="branch.name"/></t> <span class="gr_sep">/</span> <span class="ar">صالح فقط في الفرع المسجل به</span></div>
                         <t t-if="ladies">I agree to the Membership Terms &amp; Conditions on Page 2.<div class="ar">أقر بموافقتي على شروط وأحكام العضوية المطبوعة في الصفحة الثانية.</div></t>
                         <t t-else="">I agree to the Gym Rules &amp; Refund Policy on Page 2.<div class="ar">أقر بموافقتي على قوانين النادي وسياسة الاسترداد المطبوعة في الصفحة الثانية.</div></t>
                     </div>

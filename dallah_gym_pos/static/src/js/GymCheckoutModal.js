@@ -2,7 +2,9 @@ import { Component, onWillStart, proxy, useProps, t } from "@odoo/owl";
 import { Dialog } from "@web/core/dialog/dialog";
 import { usePos } from "@point_of_sale/app/hooks/pos_hook";
 import { _t } from "@web/core/l10n/translation";
+import { makeAwaitable } from "@point_of_sale/app/utils/make_awaitable_dialog";
 import { computeGymEndDate } from "./models";
+import { CoachCalendarDialog } from "./CoachCalendarDialog";
 
 const { DateTime } = luxon;
 
@@ -178,7 +180,8 @@ export class GymCheckoutModal extends Component {
             const selected = [...this.state.slots.morning, ...this.state.slots.evening].find(
                 (s) => s.hour === this.state.slotHour
             );
-            if (selected?.booked) {
+            // Not a slot of this coach any more, or taken for part of the package: pick again.
+            if (this.state.slotHour !== false && (!selected || selected.booked)) {
                 this.state.slotHour = false;
             }
         } finally {
@@ -197,6 +200,41 @@ export class GymCheckoutModal extends Component {
     selectSlot(slot) {
         if (!slot.booked) {
             this.state.slotHour = slot.hour;
+        }
+    }
+
+    get coachName() {
+        return this.pos.models["hr.employee"].get(this.state.coachId)?.name || "";
+    }
+
+    /**
+     * "View" button: every coach of the branch x every 1-hour slot in one matrix. A click on a free
+     * cell picks the coach AND the slot; the choice is then re-checked for the whole package.
+     */
+    async openCalendar() {
+        this.state.error = "";
+        const result = await makeAwaitable(this.pos.dialog, CoachCalendarDialog, {
+            branches: this.branches.map((b) => ({ id: b.id, name: b.name })),
+            branchId: this.state.ptBranchId || this.branches[0]?.id || false,
+            branchLocked: this.isLadiesCounter,
+            startDate: this.state.startDate,
+            endDate: this.ptEndDate || false,
+            totalSessions: this.totalSessions,
+            coachId: this.state.coachId || false,
+            slotHour: this.state.slotHour,
+        });
+        if (!result?.coachId) {
+            return;
+        }
+        this.state.ptBranchId = result.branchId || this.state.ptBranchId;
+        this.state.coachId = result.coachId;
+        this.state.slotHour = result.slotHour;
+        await this.loadSlots();
+        if (this.state.slotHour === false) {
+            this.state.error = _t(
+                "%(coach)s is not free at that hour for the whole PT package (%(sessions)s sessions). Please pick another slot.",
+                { coach: this.coachName, sessions: this.totalSessions }
+            );
         }
     }
 

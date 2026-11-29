@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_employee_form_zkbio_gate" model="ir.ui.view">
+        <field name="name">hr.employee.form.zkbio.gate</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="dallah_gym_core.view_employee_form_gym_coach"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='booking_horizon_days']" position="after">
+                <field name="zkbio_gate_access" groups="dallah_gym_core.group_gym_manager"/>
+                <field name="zkbio_pin" invisible="not zkbio_gate_access" groups="dallah_gym_core.group_gym_manager"/>
+                <field name="zkbio_last_sync" invisible="not zkbio_gate_access" groups="dallah_gym_core.group_gym_manager"/>
+                <field name="zkbio_targets" invisible="not zkbio_targets" groups="base.group_system"/>
+            </xpath>
+            <xpath expr="//field[@name='allowed_branch_ids']/.." position="attributes">
+                <attribute name="invisible">not is_coach and not zkbio_gate_access</attribute>
+            </xpath>
+            <xpath expr="//field[@name='allowed_branch_ids']" position="attributes">
+                <attribute name="string">Gym Branches (coaching / turnstiles)</attribute>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -44,21 +44,32 @@ class GymMembershipService(models.AbstractModel):
         return shifts
 
     @api.model
-    def _plan_session_dates(self, coach, branch, start_date, total_sessions, hour, end_date=False):
+    def _coach_shift_map(self, coach, branch):
+        """{weekday: [(start_hour, end_hour), ...]} of the coach shifts at `branch` (any branch if empty)."""
+        shift_map = {}
+        for shift in coach.coach_shift_ids:
+            if branch and shift.branch_id != branch:
+                continue
+            shift_map.setdefault(int(shift.day_of_week), []).append((shift.start_hour, shift.end_hour))
+        return shift_map
+
+    @api.model
+    def _plan_session_dates(self, coach, branch, start_date, total_sessions, hour, end_date=False,
+                            shift_map=None):
         """Next `total_sessions` coach working days from start_date (skipping off-days)."""
         dates = []
         if not total_sessions:
             return dates
         horizon = max(coach.booking_horizon_days or 30, 1)
         last_day = end_date or (start_date + timedelta(days=horizon - 1))
+        has_shifts = bool(coach.coach_shift_ids)
+        if has_shifts and shift_map is None:
+            shift_map = self._coach_shift_map(coach, branch)
         day = start_date
         while day <= last_day and len(dates) < total_sessions:
-            if not coach.coach_shift_ids:
+            if not has_shifts or any(
+                    start <= hour and hour + 1 <= end for start, end in shift_map.get(day.weekday(), ())):
                 dates.append(day)
-            else:
-                shifts = self._coach_working_hours(coach, branch, day.weekday())
-                if any(s.start_hour <= hour and hour + 1 <= s.end_hour for s in shifts):
-                    dates.append(day)
             day += timedelta(days=1)
         return dates
 
@@ -78,14 +89,54 @@ class GymMembershipService(models.AbstractModel):
         }
 
     @api.model
-    def get_branch_coach_slots(self, branch_id, coach_id, start_date, total_sessions, end_date=False):
-        """Coaches of the branch + morning/evening slots with conflict booleans."""
-        branch = self.env['res.branch'].browse(branch_id) if branch_id else self.env['res.branch']
+    def _branch_coaches(self, branch):
         coach_domain = [('is_coach', '=', True)]
         if branch:
             coach_domain.append(('allowed_branch_ids', 'in', branch.ids))
-        # sudo: cashiers (no HR rights, branch-restricted) must see every booking of the coach
-        coaches = self.env['hr.employee'].sudo().search(coach_domain)
+        # sudo: cashiers (no HR rights, branch-restricted) must see every coach and every booking
+        return self.env['hr.employee'].sudo().search(coach_domain, order='name, id')
+
+    @api.model
+    def _package_last_day(self, coach, start, end):
+        return end or (start + timedelta(days=max(coach.booking_horizon_days or 30, 1) - 1))
+
+    @api.model
+    def _coach_bookings(self, coaches, date_from, date_to):
+        """{(coach_id, date): sessions} of all the coaches between two dates, read in one query.
+
+        Bookings of every branch count: a coach booked elsewhere is not free.
+        """
+        bookings = {}
+        if not coaches or not date_from or not date_to or date_to < date_from:
+            return bookings
+        sessions = self.env['gym.pt.session'].sudo().search_fetch([
+            ('coach_id', 'in', coaches.ids),
+            ('state', '!=', 'cancelled'),
+            ('session_date', '>=', date_from),
+            ('session_date', '<=', date_to),
+        ], ['coach_id', 'partner_id', 'session_date', 'start_hour', 'end_hour', 'state'])
+        for session in sessions:
+            bookings.setdefault((session.coach_id.id, session.session_date), []).append(session)
+        return bookings
+
+    @api.model
+    def _slot_conflicts(self, coach, branch, start, total_sessions, end, hour, shift_map, bookings):
+        """(planned dates, [(date, session)]) of a package booked at `hour` (one conflict per day)."""
+        dates = self._plan_session_dates(coach, branch, start, total_sessions or 1, hour, end,
+                                         shift_map=shift_map)
+        conflicts = []
+        for day in dates:
+            session = next((s for s in bookings.get((coach.id, day), ())
+                            if s.start_hour < hour + 1 and s.end_hour > hour), None)
+            if session:
+                conflicts.append((day, session))
+        return dates, conflicts
+
+    @api.model
+    def get_branch_coach_slots(self, branch_id, coach_id, start_date, total_sessions, end_date=False):
+        """Coaches of the branch + morning/evening slots with conflict booleans."""
+        branch = self.env['res.branch'].browse(branch_id) if branch_id else self.env['res.branch']
+        coaches = self._branch_coaches(branch)
         result = {
             'coaches': [{'id': c.id, 'name': c.name} for c in coaches],
             'morning': [],
@@ -96,24 +147,124 @@ class GymMembershipService(models.AbstractModel):
         end = fields.Date.to_date(end_date) if end_date else False
         if not coach:
             return result
-        Session = self.env['gym.pt.session'].sudo()
+        shift_map = self._coach_shift_map(coach, branch)
+        bookings = self._coach_bookings(coach, start, self._package_last_day(coach, start, end))
         for shift_key, hours in self._candidate_hours(coach, branch).items():
             for hour in hours:
-                dates = self._plan_session_dates(coach, branch, start, total_sessions or 1, hour, end)
-                booked = bool(dates) and bool(Session.search_count([
-                    ('coach_id', '=', coach.id),
-                    ('session_date', 'in', dates),
-                    ('state', '!=', 'cancelled'),
-                    ('start_hour', '<', hour + 1),
-                    ('end_hour', '>', hour),
-                ], limit=1))
+                dates, conflicts = self._slot_conflicts(
+                    coach, branch, start, total_sessions, end, hour, shift_map, bookings)
                 result[shift_key].append({
                     'hour': hour,
                     'label': f"{format_hour(hour)} - {format_hour(hour + 1)}",
                     'short_label': format_hour_short(hour),
-                    'booked': booked or not dates,
+                    'booked': bool(conflicts) or not dates,
                 })
         return result
+
+    @api.model
+    def get_branch_coaches_schedule(self, branch_id, start_date, total_sessions, end_date=False,
+                                    calendar_date=False):
+        """Coach x 1-hour slot matrix of every coach of the branch (POS "View" calendar).
+
+        * Package mode (no calendar_date): a cell is free when the coach can take the whole PT
+          package at that hour (same rule as get_branch_coach_slots / assert_coach_slot_free).
+        * Day mode (calendar_date='YYYY-MM-DD'): who is booked with whom on that day.
+
+        All the bookings are read in one query, whatever the number of coaches.
+        """
+        Branch = self.env['res.branch']
+        branch = Branch.browse(branch_id).exists() if branch_id else Branch
+        coaches = self._branch_coaches(branch)
+        coaches.coach_shift_ids.mapped('start_hour')  # prefetch every shift in one go
+        start = fields.Date.to_date(start_date) if start_date else fields.Date.context_today(self)
+        end = fields.Date.to_date(end_date) if end_date else False
+        day = fields.Date.to_date(calendar_date) if calendar_date else False
+        total = total_sessions or 1
+
+        shift_maps = {c.id: self._coach_shift_map(c, branch) for c in coaches}
+        candidates = {}
+        hour_set = set(MORNING_HOURS) | set(EVENING_HOURS)
+        for coach in coaches:
+            cand = self._candidate_hours(coach, branch)
+            candidates[coach.id] = set(cand['morning']) | set(cand['evening'])
+            hour_set |= candidates[coach.id]
+        hours = sorted(hour_set)
+        labels = {h: (format_hour_short(h), f"{format_hour(h)} - {format_hour(h + 1)}") for h in hours}
+
+        if day:
+            date_from = date_to = day
+        else:
+            date_from = start
+            date_to = max((self._package_last_day(c, start, end) for c in coaches), default=start)
+        bookings = self._coach_bookings(coaches, date_from, date_to)
+        states = dict(self.env['gym.pt.session']._fields['state']._description_selection(self.env))
+
+        rows = []
+        for coach in coaches:
+            cells = []
+            for hour in hours:
+                cell = {
+                    'hour': hour,
+                    'short_label': labels[hour][0],
+                    'label': labels[hour][1],
+                    'on_shift': hour in candidates[coach.id],
+                    'booked': False,
+                    'conflict_count': 0,
+                    'conflict_note': '',
+                    'member_name': '',
+                    'state': '',
+                }
+                if day:
+                    if coach.coach_shift_ids:
+                        cell['on_shift'] = cell['on_shift'] and any(
+                            s <= hour and hour + 1 <= e for s, e in shift_maps[coach.id].get(day.weekday(), ()))
+                    session = next((s for s in bookings.get((coach.id, day), ())
+                                    if s.start_hour < hour + 1 and s.end_hour > hour), None)
+                    if session:
+                        member = session.partner_id.display_name or ''
+                        cell.update(
+                            booked=True, conflict_count=1, member_name=member, state=session.state,
+                            conflict_note=f"{member} ({states.get(session.state, session.state)})")
+                elif cell['on_shift']:
+                    dates, conflicts = self._slot_conflicts(
+                        coach, branch, start, total, end, hour, shift_maps[coach.id], bookings)
+                    if not dates:
+                        cell.update(booked=True, conflict_note=self.env._(
+                            "No working day of the coach at this hour in the package period"))
+                    elif conflicts:
+                        first_day, first = conflicts[0]
+                        member = first.partner_id.display_name or ''
+                        cell.update(
+                            booked=True, conflict_count=len(conflicts), member_name=member,
+                            state=first.state,
+                            conflict_note=self.env._(
+                                "Booked (%(count)s day(s)): %(member)s (%(date)s)",
+                                count=len(conflicts), member=member,
+                                date=fields.Date.to_string(first_day)))
+                cells.append(cell)
+            rows.append({
+                'coach_id': coach.id,
+                'coach_name': coach.name,
+                'free_count': sum(1 for c in cells if c['on_shift'] and not c['booked']),
+                'cells': cells,
+            })
+
+        def hour_info(hour_list):
+            return [{'hour': h, 'short_label': labels[h][0], 'label': labels[h][1]} for h in hour_list]
+
+        return {
+            'mode': 'day' if day else 'package',
+            'date': fields.Date.to_string(day or start),
+            'start_date': fields.Date.to_string(start),
+            'end_date': fields.Date.to_string(end) if end else False,
+            'total_sessions': total,
+            'branch_id': branch.id or False,
+            'hours': {
+                'morning': hour_info([h for h in hours if h < 14]),
+                'evening': hour_info([h for h in hours if h >= 14]),
+            },
+            'rows': rows,
+        }
 
     @api.model
     def assert_coach_slot_free(self, branch_id, coach, product, start_date, end_date, slot_hour):
