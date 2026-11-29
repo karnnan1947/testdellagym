@@ -15,8 +15,10 @@
                     <group>
                         <field name="amount_paid"/>
                         <field name="total_plan_days" force_save="1"/>
-                        <field name="days_consumed" force_save="1"/>
                         <field name="daily_rate" force_save="1"/>
+                        <field name="days_consumed" force_save="1"/>
+                        <field name="used_amount" force_save="1"/>
+                        <field name="days_unused" force_save="1"/>
                         <field name="calculated_refund_amount" class="fw-bold" force_save="1"/>
                     </group>
                 </group>

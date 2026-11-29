@@ -168,13 +168,16 @@ class PosOrder(models.Model):
             lines = order.lines.filtered(lambda l: l.product_id.is_gym_membership and l.qty > 0)
             if not lines:
                 continue
+            branch = order.gym_branch_id or order.config_id.gym_branch_id
+            allowed = branch if branch and branch.is_ladies_branch else (
+                order.allowed_branch_ids or branch.default_allowed_branch_ids or branch)
             for line in lines:
                 for _qty in range(max(int(line.qty), 1)):
                     Service.finalize_membership_sale(
                         order.partner_id, line.product_id,
                         line.membership_start_date or fields.Date.context_today(self),
-                        allowed_branches=order.allowed_branch_ids,
-                        branch=order.gym_branch_id or order.config_id.gym_branch_id,
+                        allowed_branches=allowed,
+                        branch=branch,
                         coach=line.coach_id, slot_hour=line.pt_slot_hour,
                         amount_paid=line.price_subtotal_incl / max(line.qty, 1),
                         pos_line_id=line.id,

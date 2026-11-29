@@ -9,6 +9,7 @@
                     <group>
                         <field name="partner_id"/>
                         <field name="membership_id" readonly="1"/>
+                        <field name="membership_start_date"/>
                         <field name="current_end_date"/>
                     </group>
                     <group>

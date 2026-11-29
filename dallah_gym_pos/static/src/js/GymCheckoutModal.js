@@ -26,14 +26,23 @@ export class GymCheckoutModal extends Component {
         const order = this.props.order;
         const firstPt = order.getGymPtLines()[0];
         const existingStart = order.getGymLines().find((l) => l.membership_start_date)?.membership_start_date;
+        const counterBranch = config.gym_branch_id;
+        const isLadies = Boolean(counterBranch?.is_ladies_branch);
+        const fallbackBranches = config.default_allowed_branch_ids?.length
+            ? config.default_allowed_branch_ids
+            : counterBranch?.default_allowed_branch_ids?.length
+                ? counterBranch.default_allowed_branch_ids
+                : counterBranch
+                    ? [counterBranch]
+                    : [];
+        const initialBranchIds = isLadies && counterBranch
+            ? [counterBranch.id]
+            : (order.allowed_branch_ids?.length ? order.allowed_branch_ids : fallbackBranches)
+                .filter((b) => !counterBranch || Boolean(b.is_ladies_branch) === isLadies)
+                .map((b) => b.id);
         this.state = proxy({
             startDate: existingStart ? String(existingStart) : DateTime.now().toISODate(),
-            allowedBranchIds: new Set(
-                (order.allowed_branch_ids?.length
-                    ? order.allowed_branch_ids
-                    : config.default_allowed_branch_ids || []
-                ).map((b) => b.id)
-            ),
+            allowedBranchIds: new Set(initialBranchIds),
             ptBranchId: config.gym_branch_id?.id || false,
             coachId: firstPt?.coach_id?.id || false,
             slotHour: firstPt?.pt_slot_hour || false,
@@ -60,8 +69,22 @@ export class GymCheckoutModal extends Component {
         return this.pos.config.name;
     }
 
+    get isLadiesCounter() {
+        return Boolean(this.pos.config.gym_branch_id?.is_ladies_branch);
+    }
+
     get branches() {
-        return this.pos.models["res.branch"].getAll();
+        const counterBranch = this.pos.config.gym_branch_id;
+        const all = this.pos.models["res.branch"].getAll();
+        if (!counterBranch) {
+            return all;
+        }
+        if (counterBranch.is_ladies_branch) {
+            // Ladies memberships are valid only at the enrolled Ladies branch (no cross-branch access).
+            return all.filter((b) => b.id === counterBranch.id);
+        }
+        // Men's counters never grant turnstile access to Ladies branches.
+        return all.filter((b) => !b.is_ladies_branch);
     }
 
     get gymLines() {
@@ -104,6 +127,9 @@ export class GymCheckoutModal extends Component {
     }
 
     toggleBranch(branch) {
+        if (this.isLadiesCounter) {
+            return;
+        }
         const ids = new Set(this.state.allowedBranchIds);
         ids.has(branch.id) ? ids.delete(branch.id) : ids.add(branch.id);
         this.state.allowedBranchIds = ids;
@@ -176,7 +202,7 @@ export class GymCheckoutModal extends Component {
 
     async confirm() {
         this.state.error = "";
-        if (!this.state.allowedBranchIds.size && this.gymLines.some((l) => l.product_id.membership_type === "gym")) {
+        if (!this.state.allowedBranchIds.size && this.gymLines.length) {
             this.state.error = _t("Select at least one branch turnstile.");
             return;
         }

@@ -1,4 +1,5 @@
-from odoo import fields, models
+from odoo import api, fields, models
+from odoo.exceptions import ValidationError
 
 
 class ProductTemplate(models.Model):
@@ -18,3 +19,14 @@ class ProductTemplate(models.Model):
     reminder_days_before = fields.Integer(
         string='Reminder Lead (Days)', default=10,
         help='Days before expiry to trigger automated email notice.')
+
+    @api.constrains('is_gym_membership', 'membership_type', 'membership_duration_val', 'pt_total_sessions')
+    def _check_gym_membership_fields(self):
+        for tmpl in self:
+            if not tmpl.is_gym_membership:
+                continue
+            if tmpl.membership_duration_val <= 0:
+                raise ValidationError(self.env._("Duration Value must be greater than 0 for gym memberships."))
+            if tmpl.membership_type in ('pt', 'class') and tmpl.pt_total_sessions <= 0:
+                raise ValidationError(self.env._(
+                    "Total Sessions must be greater than 0 for Personal Training or Class packages."))

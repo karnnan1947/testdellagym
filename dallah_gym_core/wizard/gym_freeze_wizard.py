@@ -8,6 +8,7 @@ class GymMembershipFreezeWizard(models.TransientModel):
 
     membership_id = fields.Many2one('gym.membership', string='Membership', required=True)
     partner_id = fields.Many2one(related='membership_id.partner_id')
+    membership_start_date = fields.Date(related='membership_id.start_date', string='Plan Start')
     current_end_date = fields.Date(related='membership_id.end_date', string='Current Expiry')
     freeze_start_date = fields.Date(string='Freeze Start', required=True, default=fields.Date.context_today)
     freeze_end_date = fields.Date(string='Freeze End', required=True)
@@ -28,10 +29,29 @@ class GymMembershipFreezeWizard(models.TransientModel):
     def action_confirm_freeze(self):
         self.ensure_one()
         membership = self.membership_id
+        today = fields.Date.context_today(self)
         if membership.state != 'active':
             raise UserError(self.env._("Only active memberships can be frozen."))
+        if membership.end_date and membership.end_date < today:
+            raise UserError(self.env._(
+                "This membership already expired on %s and cannot be frozen.", membership.end_date))
         if self.freeze_days <= 0:
             raise UserError(self.env._("Freeze end date must be on or after the start date."))
+        if membership.start_date and self.freeze_start_date < membership.start_date:
+            raise UserError(self.env._(
+                "Freeze start date (%(freeze_start)s) cannot be before the membership start date (%(plan_start)s).",
+                freeze_start=self.freeze_start_date, plan_start=membership.start_date))
+        if membership.end_date and self.freeze_start_date > membership.end_date:
+            raise UserError(self.env._(
+                "Freeze start date (%(freeze_start)s) cannot be after the membership expiry date (%(plan_end)s).",
+                freeze_start=self.freeze_start_date, plan_end=membership.end_date))
+        overlap = membership.freeze_log_ids.filtered(
+            lambda l: l.freeze_days > 0 and l.freeze_start_date <= self.freeze_end_date
+            and l.freeze_end_date >= self.freeze_start_date)
+        if overlap:
+            raise UserError(self.env._(
+                "Freeze dates overlap an existing freeze period (%(s)s to %(e)s).",
+                s=overlap[0].freeze_start_date, e=overlap[0].freeze_end_date))
         self.env['gym.membership.freeze.log'].create({
             'partner_id': membership.partner_id.id,
             'membership_id': membership.id,

@@ -20,7 +20,7 @@ class ResBranch(models.Model):
 
     @api.model
     def _load_pos_data_fields(self, config):
-        return ['id', 'name', 'code', 'display_name']
+        return ['id', 'name', 'code', 'display_name', 'is_ladies_branch', 'default_allowed_branch_ids']
 
 
 class ProductTemplate(models.Model):

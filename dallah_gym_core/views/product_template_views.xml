@@ -5,20 +5,26 @@
         <field name="model">product.template</field>
         <field name="inherit_id" ref="product.product_template_form_view"/>
         <field name="arch" type="xml">
+            <xpath expr="//div[@name='options']" position="inside">
+                <span name="gym_membership_option" class="d-inline-flex">
+                    <field name="is_gym_membership" widget="boolean_checkbox" class="w-auto"/>
+                    <label for="is_gym_membership" string="Gym Membership"/>
+                </span>
+            </xpath>
             <xpath expr="//notebook" position="inside">
-                <page string="Gym Membership Settings" name="gym_membership_settings">
+                <page string="Gym Membership Settings" name="gym_membership_settings" invisible="not is_gym_membership">
                     <group>
                         <group>
-                            <field name="is_gym_membership"/>
-                            <field name="membership_type" invisible="not is_gym_membership" required="is_gym_membership"/>
-                            <label for="membership_duration_val" invisible="not is_gym_membership"/>
-                            <div class="o_row" invisible="not is_gym_membership">
-                                <field name="membership_duration_val" class="oe_inline"/>
-                                <field name="membership_duration_unit" class="oe_inline"/>
+                            <field name="membership_type" required="is_gym_membership"/>
+                            <label for="membership_duration_val"/>
+                            <div class="o_row">
+                                <field name="membership_duration_val" class="oe_inline" required="is_gym_membership"/>
+                                <field name="membership_duration_unit" class="oe_inline" required="is_gym_membership"/>
                             </div>
                         </group>
-                        <group invisible="not is_gym_membership">
-                            <field name="pt_total_sessions" invisible="membership_type not in ('pt', 'class')"/>
+                        <group>
+                            <field name="pt_total_sessions" invisible="membership_type not in ('pt', 'class')"
+                                   required="is_gym_membership and membership_type in ('pt', 'class')"/>
                             <field name="reminder_days_before"/>
                         </group>
                     </group>

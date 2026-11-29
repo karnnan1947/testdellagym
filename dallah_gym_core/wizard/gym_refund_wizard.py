@@ -14,10 +14,12 @@ class GymMembershipRefundWizard(models.TransientModel):
     amount_paid = fields.Monetary(string='Amount Paid', currency_field='currency_id',
                                   compute='_compute_refund', store=True, readonly=False)
     total_plan_days = fields.Integer(string='Total Plan Days', compute='_compute_refund', store=True)
-    days_consumed = fields.Integer(string='Days Consumed', compute='_compute_refund', store=True)
+    days_consumed = fields.Integer(string='Used Days', compute='_compute_refund', store=True)
+    days_unused = fields.Integer(string='Unused Days', compute='_compute_refund', store=True)
     daily_rate = fields.Monetary(string='Daily Rate', currency_field='currency_id', compute='_compute_refund', store=True)
+    used_amount = fields.Monetary(string='Used Amount', currency_field='currency_id', compute='_compute_refund', store=True)
     calculated_refund_amount = fields.Monetary(
-        string='Refund Amount', currency_field='currency_id', compute='_compute_refund', store=True)
+        string='Unused / Refund Amount', currency_field='currency_id', compute='_compute_refund', store=True)
     reason = fields.Text(string='Reason')
 
     @api.depends('membership_id', 'cancellation_date', 'amount_paid')
@@ -36,15 +38,19 @@ class GymMembershipRefundWizard(models.TransientModel):
                 consumed = (wiz.cancellation_date - membership.start_date).days + 1
                 consumed -= sum(
                     (min(log.freeze_end_date, wiz.cancellation_date) - log.freeze_start_date).days + 1
-                    for log in membership.freeze_log_ids if log.freeze_start_date <= wiz.cancellation_date)
+                    for log in membership.freeze_log_ids
+                    if log.freeze_days > 0 and log.freeze_start_date <= wiz.cancellation_date)
             total = max(total, 0)
             consumed = min(max(consumed, 0), total)
+            unused = max(total - consumed, 0)
             rate = (wiz.amount_paid / total) if total else 0.0
+            refund = max(float_round(wiz.amount_paid - rate * consumed, precision_digits=2), 0.0)
             wiz.total_plan_days = total
             wiz.days_consumed = consumed
+            wiz.days_unused = unused
             wiz.daily_rate = rate
-            wiz.calculated_refund_amount = max(
-                float_round(wiz.amount_paid - rate * consumed, precision_digits=2), 0.0)
+            wiz.calculated_refund_amount = refund
+            wiz.used_amount = max(float_round(wiz.amount_paid - refund, precision_digits=2), 0.0)
 
     def _get_source_invoice(self):
         membership = self.membership_id
@@ -62,6 +68,10 @@ class GymMembershipRefundWizard(models.TransientModel):
             raise UserError(self.env._("Only active or frozen memberships can be refunded."))
         # never trust the stored figures: the web client does not send read-only computed fields
         self._compute_refund()
+        if self.total_plan_days > 0 and self.days_unused <= 0:
+            raise UserError(self.env._(
+                "All %(total)s plan days have been consumed; there are 0 unused days left to refund.",
+                total=self.total_plan_days))
         invoice = self._get_source_invoice()
         line_vals = {
             'product_id': membership.product_id.id,
@@ -93,7 +103,8 @@ class GymMembershipRefundWizard(models.TransientModel):
             'ref': self.env._("Pro-rata refund of %s", membership.name),
             'invoice_line_ids': [(0, 0, line_vals)],
         })
-        membership.write({'state': 'cancelled', 'refund_move_id': credit_note.id})
+        membership.freeze_log_ids.filtered(lambda l: l.state == 'running').write({'state': 'done'})
+        membership.write({'state': 'cancelled', 'is_frozen': False, 'refund_move_id': credit_note.id})
         membership.pt_session_ids.filtered(
             lambda s: s.state == 'scheduled' and s.session_date >= self.cancellation_date
         ).write({'state': 'cancelled'})

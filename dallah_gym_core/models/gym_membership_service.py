@@ -134,6 +134,7 @@ class GymMembershipService(models.AbstractModel):
             raise ValidationError(self.env._(
                 "%(coach)s is already booked at %(slot)s. Please choose another slot.",
                 coach=coach.name, slot=slot['label']))
+        return True
 
     @api.model
     def check_slots(self, branch_id, lines):
@@ -149,6 +150,7 @@ class GymMembershipService(models.AbstractModel):
             self.assert_coach_slot_free(
                 branch_id, coach, product, vals.get('membership_start_date'),
                 vals.get('membership_end_date'), vals['pt_slot_hour'])
+        return True
 
     # ------------------------------------------------------------------
     # Finalize a sale (Sales Order confirmation or POS payment)

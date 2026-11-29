@@ -10,6 +10,13 @@ class PosConfig(models.Model):
         'res.branch', 'pos_config_gym_branch_rel', 'config_id', 'branch_id',
         string='Default Allowed Turnstiles')
 
+    @api.onchange('gym_branch_id')
+    def _onchange_gym_branch_id(self):
+        for config in self:
+            if config.gym_branch_id:
+                config.default_allowed_branch_ids = (
+                    config.gym_branch_id.default_allowed_branch_ids or config.gym_branch_id)
+
     @api.constrains('gym_branch_id', 'picking_type_id')
     def _check_gym_branch_warehouse(self):
         for config in self:

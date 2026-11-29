@@ -34,11 +34,13 @@
                 <div class="d-flex flex-wrap gap-3 ms-3">
                     <label t-foreach="this.branches" t-as="branch" t-key="branch.id" class="form-check">
                         <input type="checkbox" class="form-check-input" t-att-checked="this.isBranchChecked(branch)"
+                               t-att-disabled="this.isLadiesCounter"
                                t-on-change="() => this.toggleBranch(branch)"/>
                         <span class="form-check-label" t-out="branch.display_name or branch.name"/>
                     </label>
                 </div>
-                <small class="text-muted ms-3">*(Cashier can adjust ticks if needed)*</small>
+                <small t-if="this.isLadiesCounter" class="text-muted ms-3">*(Ladies memberships are strictly valid only at this branch)*</small>
+                <small t-else="" class="text-muted ms-3">*(Cashier can adjust ticks if needed)*</small>
             </section>
 
             <!-- 3. PT slot (only if PT / class in cart) -->
