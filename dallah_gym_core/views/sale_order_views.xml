@@ -17,7 +17,7 @@
                 <field name="coach_id" optional="show" invisible="membership_type not in ('pt', 'class')"
                        options="{'no_create': True}"
                        domain="[('is_coach', '=', True)] + ([('allowed_branch_ids', 'in', [parent.branch_id])] if parent.branch_id else [])"/>
-                <field name="pt_slot_hour" string="Slot" widget="float_time" optional="show"
+                <field name="pt_slot_hour" string="Slot" widget="gym_clock_time" optional="show"
                        invisible="membership_type not in ('pt', 'class')"/>
             </xpath>
             <xpath expr="//notebook" position="inside">

@@ -1,0 +1,323 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERATED from the approved Men's / Ladies receipt designs. Layout uses tables only (wkhtmltopdf). -->
+<odoo>
+    <record id="paperformat_gym_receipt" model="report.paperformat">
+        <field name="name">Gym Receipt A4</field>
+        <field name="format">A4</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">8</field>
+        <field name="margin_bottom">8</field>
+        <field name="margin_left">10</field>
+        <field name="margin_right">10</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="disable_shrinking" eval="True"/>
+        <field name="dpi">96</field>
+    </record>
+
+    <record id="action_report_gym_receipt" model="ir.actions.report">
+        <field name="name">Gym Receipt (A4)</field>
+        <field name="model">pos.order</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">dallah_gym_pos.report_gym_receipt</field>
+        <field name="print_report_name">'Gym Receipt - %s' % (object.name or '').replace('/', '_')</field>
+        <field name="paperformat_id" ref="dallah_gym_pos.paperformat_gym_receipt"/>
+        <field name="binding_model_id" ref="point_of_sale.model_pos_order"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_gym_receipt">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <div class="article" t-att-data-oe-model="o._name" t-att-data-oe-id="o.id"
+                     t-att-data-oe-lang="o.env.context.get('lang')">
+                    <t t-call="dallah_gym_pos.gym_receipt_document"/>
+                </div>
+            </t>
+        </t>
+    </template>
+
+    <!-- Same A4 receipt printed from an invoice: renders the POS order(s) behind the invoice. -->
+    <record id="action_report_gym_receipt_invoice" model="ir.actions.report">
+        <field name="name">Gym Receipt (A4)</field>
+        <field name="model">account.move</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">dallah_gym_pos.report_gym_receipt_invoice</field>
+        <field name="print_report_name">'Gym Receipt - %s' % (object.name or '').replace('/', '_')</field>
+        <field name="paperformat_id" ref="dallah_gym_pos.paperformat_gym_receipt"/>
+        <field name="binding_model_id" ref="account.model_account_move"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_gym_receipt_invoice">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="move">
+                <t t-set="pos_orders" t-value="move.sudo().pos_order_ids"/>
+                <t t-foreach="pos_orders" t-as="o">
+                    <div class="article" t-att-data-oe-model="o._name" t-att-data-oe-id="o.id"
+                         t-att-data-oe-lang="o.env.context.get('lang')">
+                        <t t-call="dallah_gym_pos.gym_receipt_document"/>
+                    </div>
+                </t>
+                <div t-if="not pos_orders" class="article">
+                    <p style="font-family: Lato, Arial, sans-serif; font-size: 14px; margin-top: 20mm;">
+                        Invoice <t t-out="move.name"/> was not created from a POS order, so there is no gym receipt for it.
+                        Use the standard invoice print instead.
+                    </p>
+                </div>
+            </t>
+        </t>
+    </template>
+
+    <template id="gym_receipt_terms_mens">
+        <table class="gr_cols"><tr>
+            <td class="gr_en">
+      <h3>GYM RULES &amp; REGULATIONS</h3>
+      <ol>
+        <li><b>Age Requirement:</b> Members aged 7 to 16 years are only permitted to use the gym under the supervision of a Personal Trainer assigned by the gym to ensure their safety. Parents, guardians, nannies, drivers, or any non-members are not permitted inside the gym facilities.</li>
+        <li><b>Membership Freeze:</b>
+          <ul>
+            <li>6-Month Membership: Eligible for up to 2 weeks of freeze.</li>
+            <li>1-Year Membership: Eligible for up to 4 weeks of freeze.</li>
+            <li>Personal Training packages are not eligible for freezing.</li>
+            <li>Memberships other than 6-month and 1-year plans are not eligible for freezing.</li>
+            <li>Exceptions may be considered only for medical reasons upon submission of a valid medical certificate and subject to management approval.</li>
+          </ul></li>
+        <li><b>Proper Sportswear:</b> Appropriate sportswear and athletic footwear must be worn at all times while using the gym facilities.</li>
+        <li><b>Prohibited Activities:</b> Smoking, vaping, chewing tobacco, alcohol, illegal substances, and any performance-enhancing drugs are strictly prohibited inside the gym.</li>
+        <li><b>Return Weights After Use:</b> Please return all weights to their racks after using the equipment. Failure to do so may result in membership cancellation without a refund.</li>
+        <li><b>Personal Belongings:</b> Members are advised not to bring valuable items such as jewelry, expensive watches, or large amounts of cash. The management is not responsible for any lost, stolen, or damaged personal belongings.</li>
+        <li><b>Care of Equipment:</b> Members must use all gym equipment responsibly and return weights, dumbbells, and accessories to their designated places after use. Any damage caused through misuse or negligence will be charged to the member.</li>
+        <li><b>Membership Usage:</b> Memberships are personal and non-transferable. Allowing another person to use your membership, access account, or face access is strictly prohibited. Violation of this policy may result in immediate membership cancellation and a penalty fee of QAR 1,000.</li>
+        <li><b>Registration &amp; Face Access:</b> Members must provide accurate and complete information, including their full name and mobile number, for registration and face access activation. Face access is strictly for the registered member only and must not be used to grant entry to any other person, especially non-members.</li>
+        <li><b>Promotional Memberships:</b> Memberships purchased under promotional offers are non-transferable, non-freezable, and non-refundable.</li>
+      </ol>
+      <h3>REFUND POLICY</h3>
+      <ol start="11">
+        <li><b>Refund Requests:</b> In the event of subscription cancellation solely based on the customer's request (change of mind) within 24 hours of the payment date, the amount shall be refunded provided that the original invoice (printed or electronic) is presented. The refund will be processed after deducting administrative and banking fees associated with the registration process, amounting to (10%) of the total invoice value, in addition to deducting the value of any utilized services (if any). After the 24-hour period expires, the subscription shall be deemed active and final, and no refund claims shall be entitled.</li>
+        <li><b>Commercial Activities:</b> Members are not permitted to conduct personal training, coaching, solicitation, or any commercial activity inside the gym without written approval from management. Violation of this policy will result in immediate membership termination without refund.</li>
+        <li><b>Management Rights:</b> The gym reserves the right to suspend or terminate any membership for violation of these rules and regulations.</li>
+      </ol>
+    </td>
+            <td class="gr_ar">
+      <h3>إدارة وقوانين النادي</h3>
+      <ol>
+        <li><b>الفئة العمرية:</b> يُسمح للأعضاء من عمر 7 إلى 16 سنة باستخدام النادي فقط تحت إشراف مدرب شخصي معتمد من النادي لضمان سلامتهم. ولا يُسمح للوالدين أو أولياء الأمور أو المربيات أو السائقين أو أي شخص غير مشترك بالدخول إلى مرافق النادي.</li>
+        <li><b>تجميد الاشتراك:</b>
+          <ul>
+            <li>اشتراك 6 أشهر: يحق له تجميد الاشتراك لمدة تصل إلى أسبوعين.</li>
+            <li>اشتراك سنة: يحق له تجميد الاشتراك لمدة تصل إلى 4 أسابيع.</li>
+            <li>باقات التدريب الشخصي غير قابلة للتجميد.</li>
+            <li>الاشتراكات الأخرى غير اشتراك 6 أشهر أو سنة لا يحق له التجميد.</li>
+            <li>يمكن النظر في حالات خاصة لأسباب طبية فقط عند تقديم تقرير طبي معتمد وبعد موافقة الإدارة.</li>
+          </ul></li>
+        <li><b>الزي الرياضي:</b> يجب ارتداء الملابس والأحذية الرياضية المناسبة طوال فترة التواجد داخل النادي.</li>
+        <li><b>الأنشطة المحظورة:</b> يُمنع منعاً باتاً التدخين أو السجائر الإلكترونية أو التبغ أو الكحول أو المواد الممنوعة أو المنشطات داخل النادي.</li>
+        <li><b>اعادة الاوزان بعد الاستخدام:</b> عند ممارسة التمرين على اي جهاز يرجى إعادة الأوزان الي أماكنها في حال عدم الامتثال يحق للاداره إلغاء اشتراك بدون تعويض.</li>
+        <li><b>المقتنيات الشخصية:</b> يُنصح بعدم إحضار المقتنيات الثمينة مثل الذهب أو الساعات الفاخرة أو المبالغ النقدية الكبيرة. إدارة النادي غير مسؤولة عن أي فقدان أو سرقة أو تلف للممتلكات الشخصية.</li>
+        <li><b>المحافظة على المعدات:</b> يجب استخدام الأجهزة والمعدات الرياضية بشكل صحيح وإعادتها إلى أماكنها المخصصة بعد الاستخدام. ويتحمل العضو تكلفة أي ضرر ناتج عن سوء الاستخدام أو الإهمال.</li>
+        <li><b>استخدام العضوية:</b> العضوية شخصية وغير قابلة للتحويل. ويُمنع السماح لأي شخص آخر باستخدام العضوية أو حساب الدخول أو خاصية الدخول بالوجه. وفي حال المخالفة يحق للإدارة إلغاء العضوية فوراً وفرض غرامة قدرها 1,000 ريال قطري.</li>
+        <li><b>التسجيل والدخول بالوجه:</b> يجب على العضو تقديم بيانات صحيحة وكاملة تشمل الاسم الكامل ورقم الهاتف عند التسجيل وتفعيل نظام الدخول بالوجه. ويُمنع استخدام خاصية الدخول بالوجه للسماح بدخول أي شخص آخر، وخاصة غير الأعضاء.</li>
+        <li><b>الاشتراكات الترويجية:</b> الاشتراكات المشتراة ضمن العروض الترويجية غير قابلة للتحويل أو التجميد أو الاسترداد.</li>
+      </ol>
+      <h3>سياسة الاسترداد</h3>
+      <ol start="11">
+        <li><b>طلب الاسترداد:</b> في حال إلغاء الاشتراك برغبة منفردة من العميل (تغيير رأي) خلال 24 ساعة من تاريخ الدفع، يتم استرداد المبلغ شريطة إحضار أصل الفاتورة (الورقية أو الإلكترونية)، وبعد خصم رسوم المصاريف الإدارية والبنكية المصاحبة لعملية التسجيل وقدرها (10%) من إجمالي قيمة الفاتورة، بالإضافة إلى خصم قيمة الخدمات المستخدمة (إن وجدت) وبعد انقضاء مهلة الـ 24 ساعة، يُعد الاشتراك سارياً ونهائياً ولا يحق المطالبة باسترداده.</li>
+        <li><b>الأنشطة التجارية:</b> لا يُسمح بممارسة التدريب الشخصي أو تقديم الخدمات التدريبية أو أي نشاط تجاري داخل النادي دون موافقة خطية من الإدارة. وتؤدي مخالفة هذه السياسة إلى إلغاء العضوية فوراً دون استرداد أي مبالغ.</li>
+        <li><b>صلاحيات الإدارة:</b> تحتفظ إدارة النادي بحق تعليق أو إلغاء أي عضوية في حال مخالفة هذه القوانين والأنظمة.</li>
+      </ol>
+    </td>
+        </tr></table>
+    </template>
+    <template id="gym_receipt_terms_ladies">
+        <table class="gr_cols"><tr>
+            <td class="gr_en">
+      <h3>MEMBERSHIP TERMS &amp; CONDITIONS</h3>
+      <ol>
+        <li><b>Eligibility:</b> A minimum age of 8 years old is required to join Dallah Ladies' Gym. Members aged 8 to 16 years old must register with a Personal Trainer to ensure the safety of the member.</li>
+        <li><b>Freezing:</b> Only 6 months and 1 year memberships are freezable (a 30 day freezing option applies). 1 month, 2 months, and 3 months memberships are not eligible for freezing. A medical report may be accepted within a maximum of 60 days from the membership end date to restore the unused days.</li>
+        <li><b>Refund / Payment Cancellation:</b> Requests must be made within 24 hours from the date of payment. If payment was made by card, a deduction of 3% for bank fees will be applied, and the utilized day(s) will also be deducted from the total refund amount.</li>
+        <li><b>Transfer:</b> The member may transfer the package to another person subject to a corresponding fee. After the promotional period, transfer fees will apply to promotional packages.</li>
+        <li><b>Trainer Assistance:</b> New members will receive assistance from our trainer twice. After this, if the member wishes to continue training under a trainer's supervision, she must register our personal training packages.</li>
+        <li><b>Freelance Training:</b> It is prohibited to carry out any commercial activity inside the gym, and a member cannot work as a trainer for another member. In case of a violation, the membership shall be cancelled without any refund.</li>
+        <li><b>Management Cancellation of Membership Accounts:</b> Dallah Ladies Gym management reserves the right, at its sole discretion, to cancel the membership of any individual who violates any of the conditions mentioned above.</li>
+        <li><b>Member Injuries:</b> Member injuries shall be subject to applicable Dallah Ladies' Gym policies and law.</li>
+        <li><b>Returning Weights After Use:</b> Members must return all weights to their designated racks after using any piece of equipment. In the case of misuse, management reserves the right to terminate the membership without refund, and the member will be held liable for the cost of any resulting damage.</li>
+        <li><b>Standard Personal Training:</b> A trainer is allowed to train more than one member at a time by rotating between them, subject to their program needs.</li>
+        <li><b>Personal Training Packages Are Non-Freezable:</b> Once the first month of a Personal Training (PT) package has started, the package is strictly non-freezable. However, if the client has paid for the second month and third month in advance, its usage may be postponed until the client has fully completed the first month's 30 days duration. 30 days = 30 days rule.</li>
+        <li><b>Gold / Diamond / Watches / Money:</b> Do not bring valuables or expensive items to the branch. The whole gym management and staff are not responsible for any loss or misplacement.</li>
+        <li><b>Photography &amp; Video Taking or Video Calling:</b> Are strictly prohibited in any Ladies Gym branches.</li>
+        <li><b>Personal Trainer Selection:</b> The client has the right to choose her personal trainer. However, in the event of an emergency, unavailability, or travel of the selected trainer, the gym management reserves the right to assign an alternative trainer based on availability, and the client is not entitled to request a refund.</li>
+      </ol>
+    </td>
+            <td class="gr_ar">
+      <h3>شروط وأحكام العضوية</h3>
+      <ol>
+        <li><b>الأهلية للعضوية:</b> يشترط ألا يقل عمر الراغبة في الاشتراك في نادي دلة للسيدات عن 8 سنوات. ويجب على العضوات اللواتي تتراوح أعمارهن بين 8 و16 سنة التسجيل في باقات التدريب الشخصي، وذلك لضمان سلامتهن أثناء ممارسة الأنشطة الرياضية.</li>
+        <li><b>تجميد العضوية:</b> يُسمح بتجميد العضويات لمدة 6 أشهر وسنة واحدة فقط، مع إمكانية التجميد لمدة 30 يومًا. ولا يحق لحاملات العضويات التي تبلغ مدتها شهرًا أو شهرين أو ثلاثة أشهر الاستفادة من خدمة التجميد. ويجوز قبول تقرير طبي خلال مدة أقصاها 60 يومًا من تاريخ انتهاء العضوية، وذلك لاستعادة الأيام المتبقية غير المستخدمة، وفقًا لسياسة النادي المعتمدة.</li>
+        <li><b>استرداد المبلغ / إلغاء الدفع:</b> يجب تقديم طلب استرداد المبلغ أو إلغاء عملية الدفع خلال 24 ساعة من تاريخ الدفع. وفي حال تم الدفع باستخدام البطاقة البنكية، سيتم خصم نسبة 3% من المبلغ المسترد مقابل الرسوم البنكية، بالإضافة إلى خصم قيمة الأيام التي تم استخدامها من إجمالي مبلغ الاسترداد.</li>
+        <li><b>تحويل العضوية:</b> يجوز للعضوة تحويل باقتها إلى شخص آخر، وذلك مقابل رسوم التحويل المقررة. وتُطبّق رسوم التحويل على الباقات الترويجية بعد انتهاء الفترة الترويجية.</li>
+        <li><b>مساعدة المدربة:</b> تحصل العضوات الجديدات على المساعدة والإرشاد من المدربة مرتين. وبعد ذلك، إذا رغبت العضوة في مواصلة التدريب تحت إشراف مدربة، فيجب عليها الاشتراك في إحدى باقات التدريب الشخصي المعتمدة لدى النادي.</li>
+        <li><b>التدريب بمقابل مادي دون تصريح:</b> يُحظر ممارسة أي نشاط تجاري داخل النادي، كما يُمنع على أي عضوة العمل كمدربة لعضوة أخرى داخل النادي. وفي حال مخالفة هذا الشرط، يحق لإدارة النادي إلغاء العضوية دون استرداد أي مبالغ مدفوعة.</li>
+        <li><b>إلغاء العضوية من قبل الإدارة:</b> تحتفظ إدارة نادي دله للسيدات بحق إلغاء عضوية أي شخص يخالف أيًا من الشروط والأحكام المذكورة أعلاه، وفقًا لتقديرها وضمن حدود القوانين المعمول بها.</li>
+        <li><b>إصابات العضوات:</b> تخضع الإصابات التي تتعرض لها العضوات للسياسات والإجراءات المعمول بها في نادي دله للسيدات، بالإضافة إلى القوانين ذات الصلة.</li>
+        <li><b>إعادة الاوزان بعد الاستخدام:</b> عند ممارسة التمرين على أي جهاز يرجى إعادة الاوزان الى اماكنها وفي حال سوء الاستخدام يحق للإدارة الغاء الاشتراك بدون تعويض ويتحمل العضو تكلفة أي تضرر قد تسبب به بسبب سوء الاستخدام.</li>
+        <li><b>التدريب الشخصي العادي:</b> يُسمح للمدربة بتدريب أكثر من عضوة في الوقت نفسه، وذلك من خلال التنقل بين العضوات وتقديم التدريب لكل منهن بالتناوب، بما يتناسب مع احتياجات البرامج التدريبية الخاصة بهن.</li>
+        <li><b>باقات التدريب الشخصي غير قابلة للتجميد:</b> بمجرد بدء الشهر الأول من باقة التدريب الشخصي (PT)، تصبح الباقة غير قابلة للتجميد بشكل صارم. ومع ذلك، إذا قام العميل بدفع رسوم الشهرين الثاني والثالث مقدمًا، فيمكن تأجيل استخدامهما إلى حين إكمال العميل مدة الثلاثين يومًا كاملة للشهر الأول. قاعدة 30 يومًا = 30 يومًا.</li>
+        <li><b>الذهب / الألماس / الساعات / النقود:</b> يُرجى عدم إحضار المقتنيات الثمينة أو الأغراض باهظة الثمن إلى الفرع. ولا تتحمل إدارة النادي بالكامل ولا طاقم العمل أي مسؤولية عن أي فقدان أو ضياع.</li>
+        <li><b>التصوير الفوتوغرافي وتصوير الفيديو أو مكالمات الفيديو:</b> ممنوعة منعاً باتاً في جميع فروع نوادي السيدات.</li>
+        <li><b>اختيار المدربة الشخصية:</b> يحق للعميلة اختيار المدربة الشخصية للتدريب، وفي حال حصول أي ظرف طارئ للمدربة أو عدم تواجدها او سفرها، يحق لإدارة الصالة توفير مدربة أخرى بديلة حسب المتوفر ولايحق للعميلة طلب استرداد المبلغ.</li>
+      </ol>
+    </td>
+        </tr></table>
+    </template>
+
+    <template id="gym_receipt_document">
+        <t t-set="ladies" t-value="o._gym_receipt_is_ladies()"/>
+        <t t-set="branch" t-value="o._gym_receipt_branch()"/>
+        <t t-set="partner" t-value="o.partner_id"/>
+        <t t-set="words" t-value="o._gym_receipt_words()"/>
+        <style>
+        .gr, .gr * { box-sizing: border-box; }
+        /* wkhtmltopdf draws grey hairlines around every cell of a border-collapse table: use the
+           separate model, clear all cell borders, then add back only the lines the design wants. */
+        .gr table { border-collapse: separate !important; border-spacing: 0; }
+        .gr table, .gr thead, .gr tbody, .gr tr, .gr td, .gr th { border: 0 none; }
+        .gr { font-family: Lato, Helvetica, Arial, sans-serif; font-size: 13px; color: #111; }
+        .gr .ar { font-family: Cairo, 'Noto Sans Arabic', 'DejaVu Sans', Arial, sans-serif; direction: rtl; text-align: right; }
+        .gr_page { position: relative; width: 98%; height: 268mm; overflow: hidden; page-break-after: always; }
+        .gr_page.last { page-break-after: auto; }
+        .gr_head { width: 100%;  }
+        .gr_head td { vertical-align: top; }
+        .gr_head img { height: 39mm; width: auto; }
+        .gr_co { padding: 3mm 0 0 5mm; line-height: 1.55; font-size: 13px; }
+        .gr_co .nm { font-size: 14.5px; font-weight: bold; }
+        .gr_sep { color: #999; margin: 0 6px; }
+        .gr_member { margin-top: 6mm; line-height: 1.55; }
+        .gr h1 { font-weight: normal; font-size: 27px; margin: 6mm 0 4mm; }
+        .gr_inv { margin: -2mm 0 3mm; font-size: 13px; }
+        .gr_meta { width: 100%;  font-size: 13px; line-height: 1.5; }
+        .gr_meta td { vertical-align: top; }
+        .gr_meta b { display: block; }
+        .gr_items { width: 100%;  margin-top: 6mm; table-layout: fixed; }
+        .gr_items th { text-align: left; font-weight: normal; padding: 3mm 2mm; border-bottom: 1px solid #111; font-size: 13px; }
+        .gr_items td { padding: 3mm 2mm; border-bottom: 1px solid #ddd; vertical-align: top; }
+        .gr_items .n { text-align: right; }
+        .gr_items small { display: block; color: #666; font-size: 11.5px; margin-top: 1mm; }
+        .gr_items .arn { display: block; color: #222; font-size: 12.5px; margin-top: .5mm; }
+        .gr_tot { width: 46%; margin: 3mm 0 0 54%;  }
+        .gr_tot td { padding: 2.2mm 2mm; border-bottom: 1px solid #ddd; }
+        .gr_tot tr.f td { border-top: 1px solid #111; font-weight: bold; }
+        .gr_tot tr.l td { font-weight: bold; }
+        .gr_tot td.v { text-align: right; }
+        .gr_words { margin-top: 4mm; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd; padding: 2.5mm 0; line-height: 1.6; }
+        .gr_bottom { position: absolute; left: 0; right: 0; bottom: 0; }
+        .gr_agree { line-height: 1.6; }
+        .gr_sign { margin-top: 12mm; text-align: right; }
+        .gr_sign div { display: inline-block; width: 48%; border-top: 1px solid #111; padding-top: 1.5mm; font-size: 11.5px; text-align: left; }
+        .gr_cg { margin-top: 5mm; margin-bottom: 4mm; font-style: italic; border: 1px solid #111; padding: 1.2mm 4mm; font-size: 12px; line-height: 1.5; text-align: center; }
+        .gr_cg .ar { text-align: center; font-size: 12.5px; }
+        .gr_foot { border-top: 1px solid #111; padding-top: 2.5mm; font-size: 9px; }
+        .gr_foot table { width: 100%; }
+        .gr_foot td { padding: 0 1mm 1mm 0; line-height: 1.45; white-space: nowrap; }
+        .gr_pg { text-align: center; color: #777; margin-top: 3mm; font-size: 11px; }
+        .gr h2 { font-weight: normal; font-size: 19px; margin: 3mm 0 3mm; }
+        .gr h2 small { font-size: 13px; color: #777; margin-left: 4px; }
+        .gr_cols { width: 100%;  table-layout: fixed; }
+        .gr_cols td { vertical-align: top; font-size: 9.3px; line-height: 1.3; }
+        .gr_en { padding-right: 4mm; }
+        .gr_ar { padding-left: 4mm; direction: rtl; text-align: right; font-family: Cairo, 'Noto Sans Arabic', 'DejaVu Sans', Arial, sans-serif; font-size: 10px; line-height: 1.4; }
+        .gr_cols h3 { font-size: 11.5px; margin: 0 0 2mm; padding: 0 0 1.5mm; border-bottom: 1px solid #111; }
+        .gr_ar h3 { font-size: 12.5px; }
+        .gr_cols ol { margin: 0 0 3mm; padding-left: 5mm; }
+        .gr_ar ol { padding: 0 6mm 0 0; }
+        .gr_cols li { margin-bottom: 1.1mm; }
+        .gr_cols ul { margin: 1mm 0 0; padding-left: 4.5mm; list-style: circle; }
+        .gr_ar ul { padding: 0 5mm 0 0; }
+        .gr_cols ul li { margin: 0; }
+        .gr_thanks { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 12.5px; line-height: 1.6; padding-bottom: 3mm; }
+        .gr_thanks .ln { border-top: 1px solid #111; margin-top: 3mm; }
+</style>
+        <div class="gr">
+            <!-- ============ PAGE 1: RECEIPT ============ -->
+            <div class="gr_page">
+        <table class="gr_head"><tr>
+            <td style="width:48mm"><img t-att-src="o._gym_receipt_logo_uri()"/></td>
+            <td class="gr_co">
+                <div class="nm"><t t-out="o.company_id.name"/></div>
+                <t t-if="o.company_id.gym_cr_number">CR No: <t t-out="o.company_id.gym_cr_number"/> <span class="gr_sep">|</span> </t><t t-set="co_partner" t-value="o.company_id.partner_id"/><t t-if="co_partner.street">P.O. Box: <t t-out="co_partner.street"/><t t-if="co_partner.city">, <t t-out="co_partner.city"/></t><t t-if="co_partner.country_id">, <t t-out="co_partner.country_id.name"/></t></t><br/>
+                <t t-if="o.company_id.phone">Tel: <t t-out="o.company_id.phone"/> </t><t t-if="o.company_id.email"><span class="gr_sep">|</span> <t t-out="o.company_id.email"/></t>
+            </td>
+        </tr></table>
+                <div class="gr_member">
+                    <b>Member: <t t-out="partner.name or ''"/></b><br/>
+                    <t t-if="partner.qid_number">QID: <t t-out="partner.qid_number"/> <span class="gr_sep">|</span> </t><t t-if="partner.member_id_code">Member ID: <t t-out="partner.member_id_code"/> <span class="gr_sep">|</span> </t><t t-if="partner.phone">Mobile: <t t-out="partner.phone"/></t>
+                </div>
+                <h1>Receipt <t t-out="o.name"/></h1>
+                <div t-if="o.account_move and o.account_move.name not in (False, '/')" class="gr_inv">Invoice No: <b t-out="o.account_move.name"/> <span class="ar">/ رقم الفاتورة</span></div>
+                <table class="gr_meta"><tr>
+                    <td style="width:27%"><b>Date &amp; Time</b><t t-out="o._gym_receipt_datetime()"/></td>
+                    <td style="width:45%"><b>Branch</b><t t-out="branch.name or ''"/></td>
+                    <td><b>Cashier</b><t t-out="(o.employee_id.name if 'employee_id' in o._fields and o.employee_id else o.user_id.name) or ''"/></td>
+                </tr></table>
+                <table class="gr_items">
+                    <thead><tr><th style="width:41%">Description</th><th style="width:15%">Start Date</th><th style="width:15%">End Date</th><th class="n" style="width:8%">Qty</th><th class="n" style="width:21%">Amount (<t t-out="o.currency_id.name"/>)</th></tr></thead>
+                    <tbody>
+                        <tr t-foreach="o._gym_receipt_lines()" t-as="row">
+                            <td><t t-out="row['name']"/>
+                                <span t-if="row['arabic']" class="arn ar"><t t-out="row['arabic']"/></span>
+                                <small t-foreach="row['notes']" t-as="note"><t t-out="note"/></small></td>
+                            <td><t t-out="row['start']"/></td>
+                            <td><t t-out="row['end']"/></td>
+                            <td class="n"><t t-out="'{:,.2f}'.format(row['qty'])"/></td>
+                            <td class="n"><t t-out="'{:,.2f}'.format(row['amount'])"/></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <table class="gr_tot">
+                    <tr class="f"><td>Total</td><td class="v"><t t-out="'{:,.2f}'.format(o.amount_total)"/> <t t-out="o.currency_id.name"/></td></tr>
+                    <tr><td><t t-out="o._gym_receipt_payment_label()"/></td><td class="v"><t t-out="'{:,.2f}'.format(o.amount_paid)"/> <t t-out="o.currency_id.name"/></td></tr>
+                    <tr class="l"><td>Amount Due</td><td class="v"><t t-out="'{:,.2f}'.format(max(o.amount_total - o.amount_paid, 0.0))"/> <t t-out="o.currency_id.name"/></td></tr>
+                </table>
+                <div class="gr_words"><b><span class="ar" style="direction:rtl">المبلغ كتابةً</span> / Amount in Words:</b> <t t-out="words[0]"/>
+                    <div t-if="words[1]" class="ar"><t t-out="words[1]"/></div></div>
+                <div class="gr_bottom">
+                    <div class="gr_agree">
+                        <t t-if="ladies">I agree to the Membership Terms &amp; Conditions on Page 2.<div class="ar">أقر بموافقتي على شروط وأحكام العضوية المطبوعة في الصفحة الثانية.</div></t>
+                        <t t-else="">I agree to the Gym Rules &amp; Refund Policy on Page 2.<div class="ar">أقر بموافقتي على قوانين النادي وسياسة الاسترداد المطبوعة في الصفحة الثانية.</div></t>
+                    </div>
+                    <div class="gr_sign"><div>Member Signature / <span class="ar"><t t-if="ladies">توقيع العضوة</t><t t-else="">توقيع العضو</t></span></div></div>
+                    <div class="gr_cg">This is a computer-generated invoice and does not require a physical signature.
+                        <div class="ar">هذه فاتورة صادرة من النظام الحاسوبي ولا تتطلب توقيعاً فعلياً.</div></div>
+                    <div class="gr_foot">
+                        <t t-set="foot_branches" t-value="o._gym_receipt_footer_branches()"/>
+                        <table>
+                            <tr t-foreach="[foot_branches[i:i + 3] for i in range(0, len(foot_branches), 3)]" t-as="chunk">
+                                <td t-foreach="chunk" t-as="fb"><t t-out="fb.name"/>: <b><t t-out="fb.phone"/></b></td>
+                            </tr>
+                        </table>
+                        <div class="gr_pg">Page 1 / 2</div>
+                    </div>
+                </div>
+            </div>
+            <!-- ============ PAGE 2: TERMS ============ -->
+            <div class="gr_page last">
+        <table class="gr_head"><tr>
+            <td style="width:48mm"><img t-att-src="o._gym_receipt_logo_uri()"/></td>
+            <td class="gr_co">
+                <div class="nm"><t t-out="o.company_id.name"/></div>
+                <t t-if="o.company_id.gym_cr_number">CR No: <t t-out="o.company_id.gym_cr_number"/> <span class="gr_sep">|</span> </t><t t-set="co_partner" t-value="o.company_id.partner_id"/><t t-if="co_partner.street">P.O. Box: <t t-out="co_partner.street"/><t t-if="co_partner.city">, <t t-out="co_partner.city"/></t><t t-if="co_partner.country_id">, <t t-out="co_partner.country_id.name"/></t></t><br/>
+                <t t-if="o.company_id.phone">Tel: <t t-out="o.company_id.phone"/> </t><t t-if="o.company_id.email"><span class="gr_sep">|</span> <t t-out="o.company_id.email"/></t>
+            </td>
+        </tr></table>
+                <h2><t t-if="ladies">Membership Terms &amp; Conditions</t><t t-else="">Gym Rules &amp; Refund Policy</t> <small>(Receipt <t t-out="o.name"/>)</small></h2>
+                <t t-if="ladies" t-call="dallah_gym_pos.gym_receipt_terms_ladies"/>
+                <t t-else="" t-call="dallah_gym_pos.gym_receipt_terms_mens"/>
+                <div class="gr_thanks">Thank you for helping us maintain a safe, clean, and professional fitness environment.
+                    <div class="ar" style="text-align:center">شكراً لتعاونكم في المحافظة على بيئة رياضية آمنة ونظيفة</div>
+                    <div class="ln"></div>
+                    <div class="gr_pg">Page 2 / 2</div></div>
+            </div>
+        </div>
+    </template>
+</odoo>

@@ -24,6 +24,12 @@ class ResBranch(models.Model):
     warehouse_id = fields.Many2one(
         'stock.warehouse', string='Warehouse', check_company=True,
         help='Stock of this branch. POS shops of the branch must use an operation type of this warehouse.')
+    phone = fields.Char(
+        string='Branch Phone', help='Printed in the footer of the customer receipt.')
+    is_ladies_branch = fields.Boolean(
+        string="Ladies' Branch",
+        help="Receipts of this branch use the Ladies design: Ladies logo, Ladies terms and the Ladies branch "
+             "phone numbers in the footer.")
     default_allowed_branch_ids = fields.Many2many(
         'res.branch', 'res_branch_default_access_rel', 'branch_id', 'allowed_branch_id',
         string='Default Turnstile Access Policy',

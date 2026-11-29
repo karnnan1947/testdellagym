@@ -13,6 +13,10 @@
                     <button name="action_open_freeze_wizard" type="object" string="❄️ Freeze Membership"
                             groups="dallah_gym_core.group_gym_receptionist"
                             invisible="membership_state != 'active'"/>
+                    <button name="action_unfreeze_membership" type="object" string="☀️ Unfreeze Membership"
+                            groups="dallah_gym_core.group_gym_receptionist"
+                            invisible="membership_state != 'frozen'"
+                            confirm="Unfreeze now? The unused frozen days are returned and the turnstile is re-enabled."/>
                     <button name="action_open_refund_wizard" type="object" string="⛔ Pro-Rata Refund"
                             groups="dallah_gym_core.group_gym_manager"
                             invisible="membership_state not in ('active', 'frozen')"/>

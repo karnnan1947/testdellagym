@@ -79,4 +79,50 @@
 
     <menuitem id="menu_zkbio_sync_queue" name="ZKBio Sync Queue" parent="dallah_gym_core.menu_gym_config"
               action="action_zkbio_sync_queue" sequence="50"/>
+
+    <record id="view_zkbio_access_group_list" model="ir.ui.view">
+        <field name="name">zkbio.access.group.list</field>
+        <field name="model">zkbio.access.group</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="missing_in_zkbio">
+                <field name="name"/>
+                <field name="zkbio_id"/>
+                <field name="branch_ids" widget="many2many_tags"/>
+                <field name="missing_in_zkbio"/>
+                <field name="last_synced"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_zkbio_device_list" model="ir.ui.view">
+        <field name="name">zkbio.device.list</field>
+        <field name="model">zkbio.device</field>
+        <field name="arch" type="xml">
+            <list decoration-danger="missing_in_zkbio">
+                <field name="name"/>
+                <field name="zkbio_id"/>
+                <field name="serial_number"/>
+                <field name="branch_ids" widget="many2many_tags"/>
+                <field name="missing_in_zkbio"/>
+                <field name="last_synced"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="action_zkbio_access_group" model="ir.actions.act_window">
+        <field name="name">ZKBio Access Groups</field>
+        <field name="res_model">zkbio.access.group</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <record id="action_zkbio_device" model="ir.actions.act_window">
+        <field name="name">ZKBio Devices</field>
+        <field name="res_model">zkbio.device</field>
+        <field name="view_mode">list,form</field>
+    </record>
+    <menuitem id="menu_zkbio_access_group" name="ZKBio Access Groups" parent="dallah_gym_core.menu_gym_config"
+              action="action_zkbio_access_group" sequence="52" groups="dallah_gym_core.group_gym_manager"/>
+    <menuitem id="menu_zkbio_device" name="ZKBio Devices" parent="dallah_gym_core.menu_gym_config"
+              action="action_zkbio_device" sequence="54" groups="dallah_gym_core.group_gym_manager"/>
 </odoo>

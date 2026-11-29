@@ -1,6 +1,10 @@
+import base64
 import logging
 
 from odoo import api, fields, models
+from odoo.tools import file_open
+
+from odoo.addons.dallah_gym_core.models.gym_pt_session import format_hour
 
 _logger = logging.getLogger(__name__)
 
@@ -13,6 +17,102 @@ class PosOrder(models.Model):
         'res.branch', 'pos_order_gym_branch_rel', 'order_id', 'branch_id',
         string='Permitted Gate Branches')
     gym_membership_finalized = fields.Boolean(copy=False)
+
+    # ------------------------------------------------------------------
+    # A4 customer receipt (Men's / Ladies design), see report/gym_receipt_templates.xml
+    # ------------------------------------------------------------------
+    def _gym_receipt_is_ladies(self):
+        self.ensure_one()
+        return bool((self.gym_branch_id or self.config_id.gym_branch_id).is_ladies_branch)
+
+    def _gym_receipt_logo_uri(self):
+        """Logo as a data URI: the PDF engine never has to fetch it over the network."""
+        self.ensure_one()
+        name = 'logo_ladies' if self._gym_receipt_is_ladies() else 'logo_mens'
+        with file_open(f'dallah_gym_pos/static/img/{name}.png', 'rb') as handle:
+            return 'data:image/png;base64,' + base64.b64encode(handle.read()).decode()
+
+    def _gym_receipt_branch(self):
+        self.ensure_one()
+        return self.gym_branch_id or self.config_id.gym_branch_id
+
+    def _gym_receipt_footer_branches(self):
+        """Branches whose phone is printed in the footer: the same side (Ladies / Men's) as this receipt."""
+        self.ensure_one()
+        ladies = self._gym_receipt_is_ladies()
+        return self.env['res.branch'].sudo().search([
+            ('is_ladies_branch', '=', ladies), ('phone', '!=', False), ('company_id', '=', self.company_id.id)])
+
+    def _gym_receipt_arabic_name(self, product):
+        """Arabic product name when the product is translated, else empty."""
+        ar_lang = next((c for c in ('ar_001', 'ar_SA', 'ar') if self.env['res.lang']._lang_get(c)), False)
+        if not ar_lang:
+            return ''
+        arabic = product.with_context(lang=ar_lang).name
+        return arabic if arabic and arabic != product.with_context(lang='en_US').name else ''
+
+    def _gym_receipt_lines(self):
+        """One dict per order line, ready for the receipt table."""
+        self.ensure_one()
+        rows = []
+        branches = self.allowed_branch_ids
+        for line in self.lines.filtered(lambda l: l.qty):
+            product = line.product_id
+            is_plan = product.is_gym_membership
+            notes = []
+            if is_plan and branches:
+                label = self.env._("Allowed branch") if len(branches) == 1 else self.env._("Allowed branches")
+                notes.append(f"{label}: {', '.join(branches.mapped('name'))}")
+            if is_plan and line.coach_id:
+                note = f"{self.env._('Coach')}: {line.coach_id.name}"
+                if line.pt_slot_hour:
+                    note += (f"  |  {self.env._('Time')}: {format_hour(line.pt_slot_hour)}"
+                             f" - {format_hour(line.pt_slot_hour + 1)}")
+                notes.append(note)
+            rows.append({
+                'name': f"[{product.default_code}] {product.name}" if product.default_code else product.name,
+                'arabic': self._gym_receipt_arabic_name(product),
+                'notes': notes,
+                'start': line.membership_start_date.strftime('%d/%m/%Y') if is_plan and line.membership_start_date else '',
+                'end': line.membership_end_date.strftime('%d/%m/%Y') if is_plan and line.membership_end_date else '',
+                'qty': line.qty,
+                'amount': line.price_subtotal_incl,
+            })
+        return rows
+
+    def _gym_receipt_datetime(self):
+        self.ensure_one()
+        return fields.Datetime.context_timestamp(self, self.date_order).strftime('%d/%m/%Y  %H:%M:%S')
+
+    def _gym_receipt_payment_label(self):
+        self.ensure_one()
+        methods = self.payment_ids.mapped('payment_method_id.name')
+        return self.env._("Paid (%s)", ", ".join(methods)) if methods else self.env._("Paid")
+
+    def _gym_receipt_words(self):
+        """(english, arabic) amount in words; arabic is empty when the Arabic language is not installed."""
+        self.ensure_one()
+        currency = self.currency_id
+        english = currency.with_context(lang='en_US').amount_to_text(self.amount_total)
+        arabic = ''
+        ar_lang = next((c for c in ('ar_001', 'ar_SA', 'ar') if self.env['res.lang']._lang_get(c)), False)
+        if ar_lang:
+            try:
+                arabic = "فقط %s لا غير" % currency.with_context(lang=ar_lang).amount_to_text(self.amount_total)
+            except Exception:
+                arabic = ''
+        return english, arabic
+
+    def _gym_receipt_url(self):
+        self.ensure_one()
+        return '/report/pdf/dallah_gym_pos.report_gym_receipt/%d' % self.id
+
+    def action_invoice_download_pdf(self):
+        """The POS 'Invoice' download hands out the A4 gym receipt (which carries the invoice
+        number) instead of the standard invoice PDF. super() still runs so a deferred invoice
+        PDF gets generated and attached to the invoice for accounting."""
+        super().action_invoice_download_pdf()
+        return {'type': 'ir.actions.act_url', 'url': self._gym_receipt_url(), 'target': 'download'}
 
     @api.model_create_multi
     def create(self, vals_list):

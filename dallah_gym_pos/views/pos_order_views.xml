@@ -23,7 +23,7 @@
                             <field name="membership_start_date"/>
                             <field name="membership_end_date"/>
                             <field name="coach_id"/>
-                            <field name="pt_slot_hour" widget="float_time"/>
+                            <field name="pt_slot_hour" widget="gym_clock_time"/>
                         </list>
                     </field>
                 </page>

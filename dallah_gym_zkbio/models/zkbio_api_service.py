@@ -17,7 +17,16 @@ ENDPOINTS = {
     'suspend': ('POST', '/api/v1/person/disable'),
     'revoke': ('POST', '/api/v1/person/delete_access'),
     'transactions': ('GET', '/api/v1/acc/transactions/recent'),
+    'access_levels': ('GET', '/api/v1/acc/levels'),
+    'devices': ('GET', '/api/v1/acc/devices'),
 }
+
+# Field names of the ZKBio list responses, tried in order. If the real server names them differently,
+# only these tuples need to change.
+LEVEL_KEYS = {'id': ('id', 'level_id', 'levelId', 'code'), 'name': ('name', 'level_name', 'levelName')}
+DEVICE_KEYS = {'id': ('id', 'device_id', 'deviceId', 'sn', 'device_sn'),
+               'name': ('alias', 'dev_alias', 'device_name', 'name'),
+               'sn': ('sn', 'device_sn', 'serial_number', 'serialNumber')}
 
 
 class ZkbioApiService(models.AbstractModel):
@@ -108,7 +117,7 @@ class ZkbioApiService(models.AbstractModel):
             'card_number': partner.zkbio_card_number or partner.qid_number or '',
             'start_time': fmt(membership.start_date, time.min),
             'end_time': fmt(membership.end_date, time(23, 59, 59)),
-            'access_groups': [g for g in branches.mapped('zkbio_access_group_id') if g],
+            'access_groups': [c for c in (b._zkbio_group_code() for b in branches) if c],
             'enabled': bool(enabled),
         }
 
@@ -129,6 +138,15 @@ class ZkbioApiService(models.AbstractModel):
         a successful retry only supersedes items queued before it.
         """
         payload = self._build_payload(action_type, partner)
+        if enqueue and self._push_mode() == 'queue':
+            # Never make the cashier wait for the turnstile server: write the queue item now and let a
+            # background job send it right after this transaction commits.
+            partner.sudo().write({'zkbio_synced': False})
+            self._queue_call(action_type, partner, payload, self.env._("Queued, sending in the background."))
+            cron = self.env.ref('dallah_gym_zkbio.ir_cron_zkbio_sync', raise_if_not_found=False)
+            if cron:
+                cron.sudo()._trigger()
+            return False, False
         ok, result = self._request(action_type, payload=payload)
         if ok:
             vals = {'zkbio_last_sync': fields.Datetime.now(), 'zkbio_synced': action_type == 'sync'}
@@ -145,15 +163,23 @@ class ZkbioApiService(models.AbstractModel):
             return True, False
         partner.sudo().write({'zkbio_synced': False})
         if enqueue:
-            self.env['zkbio.sync.queue'].sudo().create({
-                'partner_id': partner.id,
-                'action_type': action_type,
-                'payload_json': json.dumps(payload, default=str),
-                'state': 'pending',
-                'error_message': result,
-                'last_attempt': fields.Datetime.now(),
-            })
+            self._queue_call(action_type, partner, payload, result)
         return False, result
+
+    @api.model
+    def _push_mode(self):
+        return self.env['ir.config_parameter'].sudo().get_str('dallah_gym_zkbio.push_mode') or 'queue'
+
+    @api.model
+    def _queue_call(self, action_type, partner, payload, message):
+        return self.env['zkbio.sync.queue'].sudo().create({
+            'partner_id': partner.id,
+            'action_type': action_type,
+            'payload_json': json.dumps(payload, default=str),
+            'state': 'pending',
+            'error_message': message,
+            'last_attempt': fields.Datetime.now(),
+        })
 
     @api.model
     def push_member_access(self, partner):
@@ -195,7 +221,7 @@ class ZkbioApiService(models.AbstractModel):
         for branch in branches:
             if device and device in branch._zkbio_device_list():
                 return branch
-            if group and branch.zkbio_access_group_id == group:
+            if group and branch._zkbio_group_code() == str(group):
                 return branch
         return self.env['res.branch']
 
@@ -247,6 +273,68 @@ class ZkbioApiService(models.AbstractModel):
         if isinstance(scans, dict):
             scans = scans.get('items') or scans.get('records') or []
         return self.import_scans(scans if isinstance(scans, list) else [])
+
+    # ------------------------------------------------------------------
+    # Access groups and devices (catalogue copied from ZKBio)
+    # ------------------------------------------------------------------
+    @api.model
+    def _list_items(self, body):
+        data = body.get('data', body) if isinstance(body, dict) else body
+        if isinstance(data, dict):
+            data = data.get('items') or data.get('records') or data.get('list') or []
+        return [i for i in data if isinstance(i, dict)] if isinstance(data, list) else []
+
+    @api.model
+    def _pick(self, item, keys):
+        for key in keys:
+            if item.get(key) not in (None, ''):
+                return str(item[key])
+        return ''
+
+    @api.model
+    def _upsert_catalog(self, model, rows):
+        """rows: {zkbio_id: vals}. Creates / updates, un-archives, flags the ones no longer returned."""
+        Model = self.env[model].sudo().with_context(active_test=False)
+        now = fields.Datetime.now()
+        existing = {r.zkbio_id: r for r in Model.search([])}
+        for zid, vals in rows.items():
+            vals = dict(vals, missing_in_zkbio=False, last_synced=now)
+            if zid in existing:
+                existing[zid].write(vals)
+            else:
+                Model.create(dict(vals, zkbio_id=zid))
+        gone = Model.browse([r.id for zid, r in existing.items() if zid not in rows])
+        gone.write({'missing_in_zkbio': True})
+        return len(rows), len(gone)
+
+    @api.model
+    def sync_access_groups_and_devices(self):
+        """Fetch access groups and devices from ZKBio. Returns (ok, message). Never raises."""
+        ok_l, body_l = self._request('access_levels')
+        ok_d, body_d = self._request('devices')
+        if not (ok_l and ok_d):
+            return False, self.env._("Could not fetch from ZKBio: %s", body_l if not ok_l else body_d)
+        groups, devices = {}, {}
+        for item in self._list_items(body_l):
+            zid = self._pick(item, LEVEL_KEYS['id'])
+            if zid:
+                groups[zid] = {'name': self._pick(item, LEVEL_KEYS['name']) or zid}
+        for item in self._list_items(body_d):
+            zid = self._pick(item, DEVICE_KEYS['id'])
+            if zid:
+                devices[zid] = {'name': self._pick(item, DEVICE_KEYS['name']) or zid,
+                                'serial_number': self._pick(item, DEVICE_KEYS['sn'])}
+        g_count, g_gone = self._upsert_catalog('zkbio.access.group', groups)
+        d_count, d_gone = self._upsert_catalog('zkbio.device', devices)
+        return True, self.env._(
+            "%(g)s access group(s) and %(d)s device(s) fetched; %(gone)s no longer found in ZKBio.",
+            g=g_count, d=d_count, gone=g_gone + d_gone)
+
+    @api.model
+    def _cron_sync_catalog(self):
+        ok, message = self.sync_access_groups_and_devices()
+        _logger.info("ZKBio catalogue refresh: %s", message)
+        return True
 
     # ------------------------------------------------------------------
     # Cron (every 10 minutes)

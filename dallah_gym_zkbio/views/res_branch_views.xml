@@ -7,8 +7,14 @@
         <field name="arch" type="xml">
             <xpath expr="//group[@name='main']" position="after">
                 <group name="zkbio" string="ZKBio Turnstile Gates">
-                    <field name="zkbio_access_group_id" placeholder="e.g. GRP_IZGHAWA_MEN"/>
-                    <field name="zkbio_device_ids" placeholder="e.g. ProFace-BBM-01, ProFace-BBM-02"/>
+                    <div class="alert alert-warning" role="alert" colspan="2"
+                         invisible="not zkbio_mapping_warning">
+                        <field name="zkbio_mapping_warning" readonly="1" nolabel="1"/>
+                    </div>
+                    <field name="zkbio_group_id" options="{'no_create': True}"/>
+                    <field name="zkbio_gate_device_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                    <field name="zkbio_access_group_id" placeholder="only if the group is not in the list above"/>
+                    <field name="zkbio_device_ids" placeholder="only if the device is not in the list above"/>
                 </group>
             </xpath>
         </field>
@@ -21,8 +27,11 @@
         <field name="arch" type="xml">
             <list editable="bottom" create="0" delete="0">
                 <field name="name" string="Branch Name" readonly="1"/>
-                <field name="zkbio_access_group_id"/>
-                <field name="zkbio_device_ids"/>
+                <field name="zkbio_group_id" options="{'no_create': True}"/>
+                <field name="zkbio_gate_device_ids" widget="many2many_tags" options="{'no_create': True}"/>
+                <field name="zkbio_access_group_id" optional="hide"/>
+                <field name="zkbio_device_ids" optional="hide"/>
+                <field name="zkbio_mapping_warning" optional="show"/>
             </list>
         </field>
     </record>

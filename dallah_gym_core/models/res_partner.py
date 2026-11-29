@@ -124,6 +124,14 @@ class ResPartner(models.Model):
             'context': {'default_membership_id': self.current_membership_id.id},
         }
 
+    def action_unfreeze_membership(self):
+        self.ensure_one()
+        frozen = self.gym_membership_ids.filtered(lambda m: m.state == 'frozen')
+        if not frozen:
+            raise UserError(self.env._("This member has no frozen membership."))
+        frozen.action_unfreeze()
+        return True
+
     def action_open_refund_wizard(self):
         self.ensure_one()
         if self.current_membership_id.state not in ('active', 'frozen'):

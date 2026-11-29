@@ -27,6 +27,10 @@
         <field name="arch" type="xml">
             <form>
                 <header>
+                    <button name="action_unfreeze" type="object" string="☀️ Unfreeze" class="btn-primary"
+                            groups="dallah_gym_core.group_gym_receptionist"
+                            invisible="state != 'frozen'"
+                            confirm="Unfreeze now? The unused frozen days are returned and the turnstile is re-enabled."/>
                     <field name="state" widget="statusbar" statusbar_visible="active,frozen,expired"/>
                 </header>
                 <sheet>
@@ -45,7 +49,7 @@
                             <field name="end_date"/>
                             <field name="days_remaining"/>
                             <field name="coach_id" invisible="membership_type == 'gym'"/>
-                            <field name="pt_slot_hour" widget="float_time" invisible="membership_type == 'gym'"/>
+                            <field name="pt_slot_hour" widget="gym_clock_time" invisible="membership_type == 'gym'"/>
                             <field name="membership_type" invisible="1"/>
                             <field name="is_frozen" invisible="1"/>
                         </group>
@@ -66,7 +70,7 @@
                                 <list>
                                     <field name="session_number"/>
                                     <field name="session_date"/>
-                                    <field name="start_hour" widget="float_time"/>
+                                    <field name="start_hour" widget="gym_clock_time"/>
                                     <field name="coach_id"/>
                                     <field name="state" widget="badge"/>
                                 </list>

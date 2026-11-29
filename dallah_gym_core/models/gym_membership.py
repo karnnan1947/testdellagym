@@ -4,6 +4,7 @@ from datetime import timedelta
 from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError, UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -88,6 +89,42 @@ class GymMembership(models.Model):
 
     def _gym_gate_revoke(self):
         """Revoke turnstile access (refund / cancellation). Overridden by dallah_gym_zkbio."""
+        return True
+
+    # ------------------------------------------------------------------
+    # Unfreeze
+    # ------------------------------------------------------------------
+    def action_unfreeze(self):
+        """End the vacation freeze today: give the unused frozen days back, reactivate, re-open the gate."""
+        if not self.env.user.has_group('dallah_gym_core.group_gym_receptionist'):
+            raise AccessError(self.env._("Only branch receptionists and managers can unfreeze a membership."))
+        today = fields.Date.context_today(self)
+        for membership in self:
+            if membership.state != 'frozen':
+                raise UserError(self.env._(
+                    "%s is not frozen.", membership.display_name))
+        for membership in self.sudo():
+            returned = 0
+            for log in membership.freeze_log_ids.filtered(lambda l: l.state == 'running'):
+                used = min(max((today - log.freeze_start_date).days, 0), log.freeze_days)
+                returned += log.freeze_days - used
+                log.write({
+                    'state': 'done',
+                    'freeze_days': used,
+                    'freeze_end_date': log.freeze_start_date + timedelta(days=max(used - 1, 0)),
+                })
+            vals = {'state': 'active', 'is_frozen': False}
+            if returned and membership.end_date:
+                vals['end_date'] = membership.end_date - timedelta(days=returned)
+            membership.write(vals)
+            partner = membership.partner_id
+            if partner.current_membership_id.state != 'active':
+                partner.current_membership_id = membership
+            membership.message_post(body=self.env._(
+                "Membership unfrozen on %(today)s by %(user)s. %(days)s unused frozen day(s) returned. "
+                "New expiry: %(expiry)s.",
+                today=today, user=self.env.user.name, days=returned, expiry=membership.end_date))
+        self._gym_gate_push()
         return True
 
     # ------------------------------------------------------------------

@@ -20,8 +20,8 @@
         <field name="arch" type="xml">
             <list multi_edit="1">
                 <field name="session_date"/>
-                <field name="start_hour" widget="float_time"/>
-                <field name="end_hour" widget="float_time" optional="hide"/>
+                <field name="start_hour" widget="gym_clock_time"/>
+                <field name="end_hour" widget="gym_clock_time" optional="hide"/>
                 <field name="partner_id"/>
                 <field name="coach_id"/>
                 <field name="branch_id"/>
@@ -44,7 +44,7 @@
                         <field name="partner_id" class="fw-bold"/>
                         <field name="coach_id"/>
                         <div>
-                            <field name="session_date"/> &#8212; <field name="start_hour" widget="float_time"/>
+                            <field name="session_date"/> &#8212; <field name="start_hour" widget="gym_clock_time"/>
                         </div>
                         <field name="branch_id"/>
                     </t>
@@ -76,8 +76,8 @@
                         </group>
                         <group>
                             <field name="session_date"/>
-                            <field name="start_hour" widget="float_time"/>
-                            <field name="end_hour" widget="float_time"/>
+                            <field name="start_hour" widget="gym_clock_time"/>
+                            <field name="end_hour" widget="gym_clock_time"/>
                             <field name="session_number"/>
                         </group>
                     </group>

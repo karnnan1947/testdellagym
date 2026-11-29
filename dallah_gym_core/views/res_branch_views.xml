@@ -29,6 +29,8 @@
                             <field name="code" placeholder="e.g. BBM"/>
                             <field name="analytic_account_id"/>
                             <field name="warehouse_id"/>
+                            <field name="phone"/>
+                            <field name="is_ladies_branch"/>
                         </group>
                         <group>
                             <field name="company_id" groups="base.group_multi_company"/>

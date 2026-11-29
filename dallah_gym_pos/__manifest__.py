@@ -1,13 +1,12 @@
 {
-    'name': 'Dallah Gym POS - Checkout Extensions & Dot-Matrix Print',
+    'name': 'Dallah Gym POS - Checkout Extensions',
     'version': '20.0.1.0.0',
     'category': 'Point of Sale',
     'summary': 'POS counter branch defaults, single pre-payment checkout modal (dates, turnstiles, '
-               'coach 1-hour slots) and Epson LQ-350 continuous 3-ply receipt.',
+               'coach 1-hour slots).',
     'description': """
 Optimized Front-Desk POS Counter Extensions featuring pos.config Auto-Branch Defaults, Low-Load Single
-Pre-Payment OWL Checkout Modal (Dates, Gate Turnstiles & Coach 1-Hr Slots), and Continuous 3-Ply
-Epson LQ-350 Dot-Matrix Receipt Printing (DES00144).
+Pre-Payment OWL Checkout Modal (Dates, Gate Turnstiles & Coach 1-Hr Slots).
     """,
     'author': 'AGM Global Services',
     'website': 'https://www.agmglobal.co/',
@@ -17,6 +16,7 @@ Epson LQ-350 Dot-Matrix Receipt Printing (DES00144).
         'security/ir.access.csv',
         'views/pos_config_views.xml',
         'views/pos_order_views.xml',
+        'report/gym_receipt_templates.xml',
     ],
     'assets': {
         'point_of_sale._assets_pos': [
@@ -24,8 +24,8 @@ Epson LQ-350 Dot-Matrix Receipt Printing (DES00144).
             'dallah_gym_pos/static/src/js/GymCheckoutModal.js',
             'dallah_gym_pos/static/src/js/PaymentScreenHook.js',
             'dallah_gym_pos/static/src/js/PaymentValidationHook.js',
+            'dallah_gym_pos/static/src/js/GymA4Receipt.js',
             'dallah_gym_pos/static/src/xml/GymCheckoutModal.xml',
-            'dallah_gym_pos/static/src/xml/EpsonLQ350Receipt.xml',
             'dallah_gym_pos/static/src/scss/pos_custom.scss',
         ],
     },

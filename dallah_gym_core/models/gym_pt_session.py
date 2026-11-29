@@ -14,7 +14,15 @@ def format_hour(hour):
     m = int(round((hour - h) * 60))
     suffix = 'AM' if h < 12 else 'PM'
     h12 = h % 12 or 12
-    return f"{h12:02d}:{m:02d} {suffix}"
+    return f"{h12}:{m:02d} {suffix}"
+
+
+def format_hour_short(hour):
+    """9 AM / 4:30 PM: the compact customer-friendly form used on slot buttons."""
+    h = int(hour)
+    m = int(round((hour - h) * 60))
+    h12 = h % 12 or 12
+    return f"{h12}{':%02d' % m if m else ''} {'AM' if h % 24 < 12 else 'PM'}"
 
 
 class GymPtSession(models.Model):

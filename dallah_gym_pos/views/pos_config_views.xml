@@ -12,10 +12,6 @@
                              help="Physical branch of this counter; filters coaches and sets the invoice analytic.">
                         <field name="pos_gym_branch_id"/>
                     </setting>
-                    <setting id="gym_dot_matrix" string="Dot-Matrix Printer"
-                             help="Enable Epson LQ-350 Continuous 3-Ply Form Layout">
-                        <field name="pos_use_dot_matrix_receipt"/>
-                    </setting>
                     <setting id="gym_default_turnstiles" string="Default Allowed Turnstiles"
                              help="Auto-Selected on Checkout for this Counter">
                         <field name="pos_default_allowed_branch_ids" widget="many2many_checkboxes"/>
@@ -35,7 +31,6 @@
                 <group string="Gym Counter Branch &amp; Gate Access Defaults" name="gym_counter_defaults">
                     <field name="gym_branch_id"/>
                     <field name="default_allowed_branch_ids" widget="many2many_checkboxes"/>
-                    <field name="use_dot_matrix_receipt"/>
                 </group>
             </xpath>
         </field>

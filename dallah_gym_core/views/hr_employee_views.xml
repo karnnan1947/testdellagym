@@ -21,8 +21,8 @@
                             <field name="day_of_week"/>
                             <field name="shift_type"/>
                             <field name="branch_id"/>
-                            <field name="start_hour" widget="float_time"/>
-                            <field name="end_hour" widget="float_time"/>
+                            <field name="start_hour" widget="gym_clock_time"/>
+                            <field name="end_hour" widget="gym_clock_time"/>
                         </list>
                     </field>
                 </page>

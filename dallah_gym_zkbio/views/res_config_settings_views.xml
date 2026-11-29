@@ -33,6 +33,10 @@
                                         class="btn-secondary"/>
                             </div>
                         </setting>
+                        <setting id="zkbio_push_mode" string="Turnstile Update Mode"
+                                 help="How membership changes reach the turnstile server.">
+                            <field name="zkbio_push_mode"/>
+                        </setting>
                         <setting id="zkbio_webhook" string="Webhook Secret Token"
                                  help="Header X-ZKBio-Token expected on /zkbio/webhook/event (real-time scan push).">
                             <field name="zkbio_webhook_secret" password="True"/>
@@ -43,10 +47,13 @@
                             <field name="zkbio_branch_ids" readonly="1" nolabel="1">
                                 <list>
                                     <field name="name" string="Branch Name"/>
-                                    <field name="zkbio_access_group_id" string="ZKBio Access Group ID"/>
-                                    <field name="zkbio_device_ids" string="Turnstile Devices"/>
+                                    <field name="zkbio_group_id" string="ZKBio Access Group"/>
+                                    <field name="zkbio_gate_device_ids" string="Turnstile Devices" widget="many2many_tags"/>
+                                    <field name="zkbio_mapping_warning" string="Check"/>
                                 </list>
                             </field>
+                            <button name="action_fetch_zkbio_catalog" type="object"
+                                    string="Fetch Access Groups &amp; Devices from ZKBio" class="btn-secondary me-2"/>
                             <button name="action_open_zkbio_branch_mapping" type="object" string="Edit Branch Mapping"
                                     class="btn-link" icon="oi-arrow-right"/>
                         </div>

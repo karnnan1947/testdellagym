@@ -4,7 +4,7 @@ from datetime import timedelta
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 
-from .gym_pt_session import EVENING_HOURS, MORNING_HOURS, format_hour
+from .gym_pt_session import EVENING_HOURS, MORNING_HOURS, format_hour, format_hour_short
 
 _logger = logging.getLogger(__name__)
 
@@ -110,7 +110,7 @@ class GymMembershipService(models.AbstractModel):
                 result[shift_key].append({
                     'hour': hour,
                     'label': f"{format_hour(hour)} - {format_hour(hour + 1)}",
-                    'short_label': f"{int(hour) % 12 or 12:02d}-{int(hour + 1) % 12 or 12:02d}",
+                    'short_label': format_hour_short(hour),
                     'booked': booked or not dates,
                 })
         return result

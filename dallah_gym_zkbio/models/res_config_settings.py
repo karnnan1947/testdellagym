@@ -13,6 +13,13 @@ class ResConfigSettings(models.TransientModel):
     zkbio_webhook_secret = fields.Char(
         string='Webhook Secret Token', config_parameter='dallah_gym_zkbio.webhook_secret',
         help='Value expected in the X-ZKBio-Token header of /zkbio/webhook/event calls.')
+    zkbio_push_mode = fields.Selection(
+        [('queue', 'Queue first - never wait for the turnstile server (recommended)'),
+         ('immediate', 'Call the turnstile server during the sale')],
+        string='Turnstile Update Mode', config_parameter='dallah_gym_zkbio.push_mode', default='queue',
+        help="Queue first: the sale only writes a queue item; a background job sends it within seconds, "
+             "so a slow or offline turnstile server never delays the cashier. "
+             "Immediate: the sale waits for the call (up to the timeout) and queues it only if it fails.")
     zkbio_connection_status = fields.Char(string='Connection Status', compute='_compute_zkbio_connection_status')
     zkbio_branch_ids = fields.Many2many('res.branch', string='Branch Gate Door Mapping',
                                         compute='_compute_zkbio_branch_ids')
@@ -46,6 +53,19 @@ class ResConfigSettings(models.TransientModel):
                 'sticky': True,
                 'title': self.env._("ZKBio CVSecurity"),
                 'message': message,
+                'next': {'type': 'ir.actions.client', 'tag': 'reload'},
+            },
+        }
+
+    def action_fetch_zkbio_catalog(self):
+        self.ensure_one()
+        self.execute()  # persist the connection values typed before fetching
+        ok, message = self.env['zkbio.api.service'].sync_access_groups_and_devices()
+        return {
+            'type': 'ir.actions.client', 'tag': 'display_notification',
+            'params': {
+                'type': 'success' if ok else 'danger', 'sticky': not ok,
+                'title': self.env._("ZKBio CVSecurity"), 'message': message,
                 'next': {'type': 'ir.actions.client', 'tag': 'reload'},
             },
         }
