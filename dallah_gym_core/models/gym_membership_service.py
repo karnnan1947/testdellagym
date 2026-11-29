@@ -152,6 +152,20 @@ class GymMembershipService(models.AbstractModel):
                 vals.get('membership_end_date'), vals['pt_slot_hour'])
         return True
 
+    @api.model
+    def resolve_allowed_branches(self, branch, requested_branches=None):
+        """Enforce Ladies single-branch isolation and strip Ladies branches from Men's access."""
+        Branch = self.env['res.branch']
+        branch = branch or Branch
+        requested = requested_branches if requested_branches is not None else Branch
+        if branch and branch.is_ladies_branch:
+            return branch
+        non_ladies = requested.filtered(lambda b: not b.is_ladies_branch)
+        if non_ladies:
+            return non_ladies
+        defaults = branch.default_allowed_branch_ids.filtered(lambda b: not b.is_ladies_branch) if branch else Branch
+        return defaults or branch
+
     # ------------------------------------------------------------------
     # Finalize a sale (Sales Order confirmation or POS payment)
     # ------------------------------------------------------------------
@@ -166,7 +180,7 @@ class GymMembershipService(models.AbstractModel):
         product = product.sudo()
         Membership = self.env['gym.membership'].sudo()
         branch = branch or self.env['res.branch']
-        allowed_branches = allowed_branches or self.env['res.branch']
+        allowed_branches = self.resolve_allowed_branches(branch, allowed_branches)
         coach = coach or self.env['hr.employee']
         start = fields.Date.to_date(start_date) or fields.Date.context_today(self)
 

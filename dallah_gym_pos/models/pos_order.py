@@ -51,11 +51,16 @@ class PosOrder(models.Model):
         arabic = product.with_context(lang=ar_lang).name
         return arabic if arabic and arabic != product.with_context(lang='en_US').name else ''
 
+    def _resolve_allowed_branches(self, branch):
+        self.ensure_one()
+        return self.env['gym.membership.service'].resolve_allowed_branches(
+            branch, self.allowed_branch_ids)
+
     def _gym_receipt_lines(self):
         """One dict per order line, ready for the receipt table."""
         self.ensure_one()
         rows = []
-        branches = self.allowed_branch_ids
+        branches = self._resolve_allowed_branches(self._gym_receipt_branch())
         for line in self.lines.filtered(lambda l: l.qty):
             product = line.product_id
             is_plan = product.is_gym_membership
@@ -122,7 +127,14 @@ class PosOrder(models.Model):
                 session = self.env['pos.session'].browse(vals.get('session_id'))
                 config = session.config_id if session else self.env['pos.config']
                 vals['gym_branch_id'] = config.gym_branch_id.id or False
-        return super().create(vals_list)
+        orders = super().create(vals_list)
+        for order in orders:
+            if order.allowed_branch_ids or order.lines.filtered(lambda l: l.product_id.is_gym_membership):
+                branch = order.gym_branch_id or order.config_id.gym_branch_id
+                allowed = order._resolve_allowed_branches(branch)
+                if allowed and set(order.allowed_branch_ids.ids) != set(allowed.ids):
+                    order.allowed_branch_ids = [(6, 0, allowed.ids)]
+        return orders
 
     @api.model
     def _check_gym_slots_from_ui(self, order):
@@ -169,8 +181,9 @@ class PosOrder(models.Model):
             if not lines:
                 continue
             branch = order.gym_branch_id or order.config_id.gym_branch_id
-            allowed = branch if branch and branch.is_ladies_branch else (
-                order.allowed_branch_ids or branch.default_allowed_branch_ids or branch)
+            allowed = order._resolve_allowed_branches(branch)
+            if allowed and set(order.allowed_branch_ids.ids) != set(allowed.ids):
+                order.allowed_branch_ids = [(6, 0, allowed.ids)]
             for line in lines:
                 for _qty in range(max(int(line.qty), 1)):
                     Service.finalize_membership_sale(

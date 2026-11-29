@@ -16,9 +16,10 @@ class SaleOrder(models.Model):
 
     @api.depends('branch_id')
     def _compute_allowed_branch_ids(self):
+        Service = self.env['gym.membership.service']
         for order in self:
             if order.branch_id:
-                order.allowed_branch_ids = order.branch_id.default_allowed_branch_ids or order.branch_id
+                order.allowed_branch_ids = Service.resolve_allowed_branches(order.branch_id)
 
     @api.depends('order_line.product_id')
     def _compute_has_gym_membership(self):
@@ -53,11 +54,14 @@ class SaleOrder(models.Model):
         # sudo: salespeople / cashiers may not be gym managers or hold the branch
         Service = self.env['gym.membership.service'].sudo()
         for order in gym_orders:
+            allowed = Service.resolve_allowed_branches(order.branch_id, order.allowed_branch_ids)
+            if allowed and set(order.allowed_branch_ids.ids) != set(allowed.ids):
+                order.allowed_branch_ids = [(6, 0, allowed.ids)]
             for line in order.order_line.filtered(lambda l: l.product_id.is_gym_membership):
                 for _qty in range(max(int(line.product_uom_qty), 1)):
                     Service.finalize_membership_sale(
                         order.partner_id, line.product_id, line.membership_start_date,
-                        allowed_branches=order.allowed_branch_ids, branch=order.branch_id,
+                        allowed_branches=allowed, branch=order.branch_id,
                         coach=line.coach_id, slot_hour=line.pt_slot_hour,
                         amount_paid=line.price_total / max(line.product_uom_qty, 1),
                         sale_line=line)
