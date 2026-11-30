@@ -1,5 +1,5 @@
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
@@ -65,7 +65,12 @@ class GymMembershipService(models.AbstractModel):
         has_shifts = bool(coach.coach_shift_ids)
         if has_shifts and shift_map is None:
             shift_map = self._coach_shift_map(coach, branch)
+        gym_tz = self.env['gym.pt.session']._tz()
+        now_local = datetime.now(gym_tz)
+        today_local = now_local.date()
         day = start_date
+        if day == today_local and (now_local.hour + now_local.minute / 60.0) >= hour:
+            day = day + timedelta(days=1)
         while day <= last_day and len(dates) < total_sessions:
             if not has_shifts or any(
                     start <= hour and hour + 1 <= end for start, end in shift_map.get(day.weekday(), ())):

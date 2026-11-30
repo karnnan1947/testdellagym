@@ -103,7 +103,7 @@ class GymPtSession(models.Model):
         if self.start_hour and (not self.end_hour or self.end_hour <= self.start_hour):
             self.end_hour = self.start_hour + 1
 
-    @api.constrains('coach_id', 'session_date', 'start_hour', 'end_hour', 'state')
+    @api.constrains('coach_id', 'partner_id', 'session_date', 'start_hour', 'end_hour', 'state')
     def _check_coach_double_booking(self):
         for rec in self:
             if rec.state == 'cancelled':
@@ -121,6 +121,19 @@ class GymPtSession(models.Model):
                 raise ValidationError(self.env._(
                     "Coach %(coach)s is already booked on %(date)s at %(hour)s.",
                     coach=rec.coach_id.name, date=rec.session_date, hour=format_hour(rec.start_hour)))
+
+            member_conflict = self.sudo().search_count([
+                ('id', '!=', rec.id),
+                ('partner_id', '=', rec.partner_id.id),
+                ('session_date', '=', rec.session_date),
+                ('state', '!=', 'cancelled'),
+                ('start_hour', '<', rec.end_hour),
+                ('end_hour', '>', rec.start_hour),
+            ], limit=1)
+            if member_conflict:
+                raise ValidationError(self.env._(
+                    "Member %(partner)s is already booked with another coach on %(date)s at %(hour)s.",
+                    partner=rec.partner_id.name, date=rec.session_date, hour=format_hour(rec.start_hour)))
 
     # ------------------------------------------------------------------
     # PT Reception Floor Board (OWL client action)
