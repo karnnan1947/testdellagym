@@ -201,6 +201,7 @@ class ZkbioApiService(models.AbstractModel):
     @api.model
     def _person_enabled(self, person):
         if self._is_staff(person):
+            person = person.sudo()  # staff turnstile fields are HR-only
             return bool(person.zkbio_gate_access and person.active)
         return person.membership_state == 'active'
 
@@ -251,7 +252,7 @@ class ZkbioApiService(models.AbstractModel):
     @api.model
     def _set_targets(self, person, keys):
         value = ','.join(sorted(keys)) or 'none'
-        if person.zkbio_targets != value:
+        if person.sudo().zkbio_targets != value:
             person.sudo().with_context(zkbio_skip_sync=True).write({'zkbio_targets': value})
 
     @api.model
@@ -376,7 +377,7 @@ class ZkbioApiService(models.AbstractModel):
             vals = {'zkbio_last_sync': fields.Datetime.now()}
             if not self._is_staff(person):
                 vals['zkbio_synced'] = action_type == 'sync'
-            person.with_context(zkbio_skip_sync=True).write(vals)
+            person.sudo().with_context(zkbio_skip_sync=True).write(vals)
         return ok_all, error
 
     @api.model

@@ -1,6 +1,6 @@
 {
     'name': 'Dallah Gym - ZKTeco Turnstiles (ZKBio CVSecurity & Direct ADMS)',
-    'version': '20.0.1.1.0',
+    'version': '20.0.1.2.0',
     'category': 'Technical/Hardware Integration',
     'summary': 'ZKTeco ProFace X [P] turnstiles through a central ZKBio CVSecurity 6.0.0_R server, a '
                'branch ZKBio server or direct ADMS push terminals, with retry queue and check-in sync.',

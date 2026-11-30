@@ -6,23 +6,27 @@ GATE_FIELDS = {'zkbio_gate_access', 'allowed_branch_ids', 'zkbio_pin', 'name', '
 class HrEmployee(models.Model):
     _inherit = 'hr.employee'
 
+    # Private employee data (HR officers only), like the other private fields of hr.employee: users
+    # without HR rights read employees through hr.employee.public, which does not have these fields,
+    # so without `groups` every read of an employee by a cashier (POS loading, coach slots) fails.
     zkbio_gate_access = fields.Boolean(
-        string='Turnstile Access (Staff)',
+        string='Turnstile Access (Staff)', groups='hr.group_hr_user',
         help='Push this employee to the turnstiles of the branches ticked in Gym Branches, without expiry.')
     zkbio_pin = fields.Char(
-        string='Turnstile User ID', copy=False,
+        string='Turnstile User ID', copy=False, groups='hr.group_hr_user',
         help='Numeric user ID of the employee on the turnstiles. Filled automatically (9 + employee number) '
              'when empty; must not be used by another person.')
-    zkbio_targets = fields.Char(string='Gate Targets', copy=False, readonly=True,
+    zkbio_targets = fields.Char(string='Gate Targets', copy=False, readonly=True, groups='hr.group_hr_user',
                                 help='Technical: turnstile servers / terminals that currently hold this employee.')
-    zkbio_last_sync = fields.Datetime(string='Turnstile Last Sync', copy=False, readonly=True)
+    zkbio_last_sync = fields.Datetime(string='Turnstile Last Sync', copy=False, readonly=True,
+                                      groups='hr.group_hr_user')
 
     _zkbio_pin_uniq = models.UniqueIndex('(zkbio_pin) WHERE zkbio_pin IS NOT NULL',
                                          'This turnstile user ID is already used by another employee.')
 
     def _zkbio_device_pin(self):
         self.ensure_one()
-        return self.zkbio_pin or '9%05d' % self.id
+        return self.sudo().zkbio_pin or '9%05d' % self.id
 
     def _zkbio_fill_pin(self):
         for employee in self.filtered(lambda e: e.zkbio_gate_access and not e.zkbio_pin):
