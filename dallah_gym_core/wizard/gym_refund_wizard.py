@@ -95,7 +95,7 @@ class GymMembershipRefundWizard(models.TransientModel):
                     if def_start <= def_end:
                         line_vals['deferred_start_date'] = def_start
                         line_vals['deferred_end_date'] = def_end
-        credit_note = self.env['account.move'].create({
+        credit_note = self.env['account.move'].sudo().create({
             'move_type': 'out_refund',
             'partner_id': membership.partner_id.id,
             'invoice_date': self.cancellation_date,

@@ -31,7 +31,7 @@
         <field name="name">Manager</field>
         <field name="sequence">30</field>
         <field name="privilege_id" ref="res_groups_privilege_gym"/>
-        <field name="implied_ids" eval="[(4, ref('group_gym_receptionist'))]"/>
+        <field name="implied_ids" eval="[(4, ref('group_gym_receptionist')), (4, ref('base.group_partner_manager')), (4, ref('account.group_account_invoice'))]"/>
         <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
         <field name="comment">Back-office manager: global visibility across all branches, refunds and ZKBio overrides.</field>
     </record>
