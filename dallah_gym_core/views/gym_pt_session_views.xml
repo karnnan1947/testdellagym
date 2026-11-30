@@ -4,8 +4,10 @@
         <field name="name">gym.pt.session.calendar</field>
         <field name="model">gym.pt.session</field>
         <field name="arch" type="xml">
-            <calendar string="PT Sessions" date_start="start_datetime" date_stop="stop_datetime"
-                      color="coach_id" mode="week" event_open_popup="1" quick_create="0">
+            <!-- One colour per coach; coaches and branches can be ticked on and off in the side panel -->
+            <calendar string="PT Schedule" date_start="start_datetime" date_stop="stop_datetime"
+                      color="coach_id" mode="week" scales="day,week,month" event_open_popup="1"
+                      quick_create="0">
                 <field name="partner_id"/>
                 <field name="coach_id" filters="1"/>
                 <field name="branch_id" filters="1"/>
@@ -96,9 +98,15 @@
                 <field name="coach_id"/>
                 <field name="branch_id"/>
                 <filter name="today" string="Today" domain="[('session_date', '=', context_today().strftime('%Y-%m-%d'))]"/>
+                <!-- Sunday to Saturday, the working week in Qatar -->
+                <filter name="this_week" string="This Week"
+                        domain="[('session_date', '&gt;=', (context_today() + relativedelta(days=-6, weekday=6)).strftime('%Y-%m-%d')),
+                                 ('session_date', '&lt;=', (context_today() + relativedelta(weekday=5)).strftime('%Y-%m-%d'))]"/>
+                <separator/>
                 <filter name="scheduled" string="Scheduled" domain="[('state', '=', 'scheduled')]"/>
                 <filter name="ongoing" string="Ongoing" domain="[('state', '=', 'ongoing')]"/>
                 <filter name="done" string="Done" domain="[('state', '=', 'done')]"/>
+                <separator/>
                 <filter name="not_cancelled" string="Not Cancelled" domain="[('state', '!=', 'cancelled')]"/>
                 <separator/>
                 <filter name="session_date" string="Date" date="session_date"/>
@@ -116,5 +124,15 @@
         <field name="res_model">gym.pt.session</field>
         <field name="view_mode">calendar,list,kanban,form</field>
         <field name="context">{'search_default_not_cancelled': 1}</field>
+    </record>
+
+    <!-- Opened from the POS checkout ("View Calendar") as /odoo/<branch id>/action-...: the PT
+         calendar of one branch. Only used with a branch id (active_id), so it has no menu. -->
+    <record id="action_gym_pt_session_branch" model="ir.actions.act_window">
+        <field name="name">PT Schedule</field>
+        <field name="res_model">gym.pt.session</field>
+        <field name="view_mode">calendar,list,form</field>
+        <field name="view_id" ref="view_gym_pt_session_calendar"/>
+        <field name="context">{'search_default_not_cancelled': 1, 'search_default_branch_id': active_id}</field>
     </record>
 </odoo>
