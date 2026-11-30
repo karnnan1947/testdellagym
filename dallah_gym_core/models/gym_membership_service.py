@@ -71,7 +71,11 @@ class GymMembershipService(models.AbstractModel):
         day = start_date
         if day == today_local and (now_local.hour + now_local.minute / 60.0) >= hour:
             day = day + timedelta(days=1)
-        while day <= last_day and len(dates) < total_sessions:
+            if last_day:
+                last_day = last_day + timedelta(days=1)
+        # Allow extending up to 7 grace days so all contracted sessions fit despite off-days / same-day rollover
+        max_limit = (last_day + timedelta(days=7)) if last_day else (start_date + timedelta(days=horizon + 7))
+        while day <= max_limit and len(dates) < total_sessions:
             if not has_shifts or any(
                     start <= hour and hour + 1 <= end for start, end in shift_map.get(day.weekday(), ())):
                 dates.append(day)
@@ -275,6 +279,8 @@ class GymMembershipService(models.AbstractModel):
         coach, branch, hour = membership.coach_id, membership.branch_id, membership.pt_slot_hour
         dates = self._plan_session_dates(coach, branch, membership.start_date, total_sessions, hour,
                                          membership.end_date)
+        if dates and membership.end_date and dates[-1] > membership.end_date:
+            membership.end_date = dates[-1]
         vals_list = [{
             'partner_id': membership.partner_id.id,
             'coach_id': coach.id,
