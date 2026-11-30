@@ -27,4 +27,14 @@
             </form>
         </field>
     </record>
+
+    <record id="action_gym_membership_freeze_wizard" model="ir.actions.act_window">
+        <field name="name">Freeze Membership</field>
+        <field name="res_model">gym.membership.freeze.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+        <field name="binding_model_id" ref="model_gym_membership"/>
+        <field name="binding_view_types">form</field>
+        <field name="group_ids" eval="[(4, ref('dallah_gym_core.group_gym_receptionist'))]"/>
+    </record>
 </odoo>

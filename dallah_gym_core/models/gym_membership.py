@@ -92,6 +92,34 @@ class GymMembership(models.Model):
         return True
 
     # ------------------------------------------------------------------
+    # Wizards (Freeze & Refund)
+    # ------------------------------------------------------------------
+    def action_open_freeze_wizard(self):
+        self.ensure_one()
+        return {
+            'name': self.env._("Freeze Membership"),
+            'type': 'ir.actions.act_window',
+            'res_model': 'gym.membership.freeze.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {'default_membership_id': self.id},
+        }
+
+    def action_open_refund_wizard(self):
+        self.ensure_one()
+        return {
+            'name': self.env._("Pro-Rata Cancellation & Refund"),
+            'type': 'ir.actions.act_window',
+            'res_model': 'gym.membership.refund.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_membership_id': self.id,
+                'default_amount_paid': self.amount_paid,
+            },
+        }
+
+    # ------------------------------------------------------------------
     # Unfreeze
     # ------------------------------------------------------------------
     def action_unfreeze(self):

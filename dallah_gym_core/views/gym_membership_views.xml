@@ -27,11 +27,17 @@
         <field name="arch" type="xml">
             <form>
                 <header>
+                    <button name="action_open_freeze_wizard" type="object" string="❄️ Freeze" class="btn-secondary"
+                            groups="dallah_gym_core.group_gym_receptionist"
+                            invisible="state != 'active'"/>
                     <button name="action_unfreeze" type="object" string="☀️ Unfreeze" class="btn-primary"
                             groups="dallah_gym_core.group_gym_receptionist"
                             invisible="state != 'frozen'"
                             confirm="Unfreeze now? The unused frozen days are returned and the turnstile is re-enabled."/>
-                    <field name="state" widget="statusbar" statusbar_visible="active,frozen,expired"/>
+                    <button name="action_open_refund_wizard" type="object" string="↩️ Cancel &amp; Refund" class="btn-outline-danger"
+                            groups="dallah_gym_core.group_gym_manager"
+                            invisible="state not in ('active', 'frozen')"/>
+                    <field name="state" widget="statusbar" statusbar_visible="active,frozen,expired,cancelled"/>
                 </header>
                 <sheet>
                     <div class="oe_title">
