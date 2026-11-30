@@ -59,7 +59,14 @@ class GymPtSession(models.Model):
                 f" #{rec.session_number}" if rec.session_number else '')
 
     def _tz(self):
-        return pytz.timezone(self.env.user.tz or self.env.context.get('tz') or 'Asia/Qatar')
+        """Timezone of the gym, not of the user: session_date + start_hour are local gym times, so the
+        calendar datetimes must not depend on who created the session (a cashier whose browser or
+        preferences use another timezone would shift every session)."""
+        tz_name = self.env.company.partner_id.tz or 'Asia/Qatar'
+        try:
+            return pytz.timezone(tz_name)
+        except pytz.UnknownTimeZoneError:
+            return pytz.timezone('Asia/Qatar')
 
     @api.depends('session_date', 'start_hour', 'end_hour')
     def _compute_datetimes(self):
@@ -122,18 +129,34 @@ class GymPtSession(models.Model):
     def get_reception_board_data(self, branch_id=False, date_str=False, search_query=False):
         day = fields.Date.to_date(date_str) if date_str else fields.Date.context_today(self)
         branches = self.env['res.branch'].search([])
-        branch = self.env['res.branch'].browse(branch_id) if branch_id else branches[:1]
+        Employee = self.env['hr.employee']
+        if branch_id:
+            branch = self.env['res.branch'].browse(branch_id)
+        else:
+            # The user's own branch first, else the first branch that has coaches
+            branch = (branches & self.env.user.gym_branch_ids)[:1] or branches.filtered(
+                lambda b: Employee.search_count([('is_coach', '=', True), ('allowed_branch_ids', 'in', b.ids)],
+                                                limit=1))[:1] or branches[:1]
         coach_domain = [('is_coach', '=', True)]
         if branch:
             coach_domain.append(('allowed_branch_ids', 'in', branch.ids))
-        coaches = self.env['hr.employee'].search(coach_domain)
+        coaches = Employee.search(coach_domain)
         session_domain = [('session_date', '=', day), ('state', '!=', 'cancelled')]
         if branch:
             session_domain.append(('branch_id', '=', branch.id))
         sessions = self.search(session_domain)
 
         query = (search_query or '').strip().lower()
-        hours = {'morning': MORNING_HOURS, 'evening': EVENING_HOURS}
+        # Default hours plus every hour of the coaches' shifts (e.g. 6 AM or 8 PM sessions)
+        Service = self.env['gym.membership.service']
+        hour_set = set(MORNING_HOURS) | set(EVENING_HOURS)
+        for coach in coaches:
+            candidate = Service._candidate_hours(coach, branch)
+            hour_set |= set(candidate['morning']) | set(candidate['evening'])
+        hours = {
+            'morning': sorted(h for h in hour_set if h < 14),
+            'evening': sorted(h for h in hour_set if h >= 14),
+        }
         grid = {}
         weekday = str(day.weekday())
         for coach in coaches:
