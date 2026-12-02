@@ -196,7 +196,7 @@
                                             <span t-out="c.name"/>
                                         </td>
                                         <td t-foreach="this.state.overview.hours" t-as="hr" t-key="hr.hour" class="text-center">
-                                            <t t-set="cellState" t-value="c.slots[String(hr.hour)]"/>
+                                            <t t-set="cellState" t-value="this.cellStateFor(c, hr.hour)"/>
                                             <button t-if="cellState === 'free'" type="button"
                                                     class="o_cell_btn o_cell_free"
                                                     t-att-class="{'o_cell_selected': c.id === this.state.coachId and hr.hour === this.state.slotHour}"

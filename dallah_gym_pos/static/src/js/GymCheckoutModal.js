@@ -290,6 +290,10 @@ export class GymCheckoutModal extends Component {
         }
     }
 
+    cellStateFor(coachRow, hour) {
+        return coachRow?.slots?.[String(hour)] || "off";
+    }
+
     async pickFromOverview(coachId, hour) {
         this.state.coachId = coachId;
         this.state.slotHour = hour;
