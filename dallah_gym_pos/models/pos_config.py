@@ -16,6 +16,28 @@ class PosConfig(models.Model):
             if config.gym_branch_id:
                 config.default_allowed_branch_ids = (
                     config.gym_branch_id.default_allowed_branch_ids or config.gym_branch_id)
+                if config.gym_branch_id.warehouse_id.pos_type_id:
+                    config.picking_type_id = config.gym_branch_id.warehouse_id.pos_type_id
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        Branch = self.env['res.branch']
+        for vals in vals_list:
+            if vals.get('gym_branch_id'):
+                branch = Branch.browse(vals['gym_branch_id'])
+                if 'default_allowed_branch_ids' not in vals:
+                    allowed = branch.default_allowed_branch_ids or branch
+                    vals['default_allowed_branch_ids'] = [(6, 0, allowed.ids)]
+                if 'picking_type_id' not in vals and branch.warehouse_id.pos_type_id:
+                    vals['picking_type_id'] = branch.warehouse_id.pos_type_id.id
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if vals.get('gym_branch_id') and 'picking_type_id' not in vals:
+            branch = self.env['res.branch'].browse(vals['gym_branch_id'])
+            if branch.warehouse_id.pos_type_id:
+                vals['picking_type_id'] = branch.warehouse_id.pos_type_id.id
+        return super().write(vals)
 
     @api.constrains('gym_branch_id', 'picking_type_id')
     def _check_gym_branch_warehouse(self):

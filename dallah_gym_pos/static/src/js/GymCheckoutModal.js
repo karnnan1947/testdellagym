@@ -229,7 +229,7 @@ export class GymCheckoutModal extends Component {
         }
         if (this.hasPt) {
             if (!this.state.coachId || this.state.slotHour === false) {
-                this.state.error = _t("Select a coach and a 1-hour slot for the PT package.");
+                this.state.error = _t("Select a coach and a time slot for the PT package.");
                 return;
             }
             // Re-check right before confirming: another counter may have taken the slot meanwhile.

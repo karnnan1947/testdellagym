@@ -27,7 +27,7 @@
         <field name="model">pos.config</field>
         <field name="inherit_id" ref="point_of_sale.pos_config_view_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//sheet" position="inside">
+            <xpath expr="//div[@id='title']" position="after">
                 <group string="Gym Counter Branch &amp; Gate Access Defaults" name="gym_counter_defaults">
                     <field name="gym_branch_id"/>
                     <field name="default_allowed_branch_ids" widget="many2many_checkboxes"/>

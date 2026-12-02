@@ -13,6 +13,7 @@ Pre-Payment OWL Checkout Modal (Dates, Gate Turnstiles & Coach 1-Hr Slots).
     'license': 'OPL-1',
     'depends': ['point_of_sale', 'pos_hr', 'dallah_gym_core', 'restricted_cost_access'],
     'data': [
+        'security/pos_security.xml',
         'security/ir.access.csv',
         'views/pos_config_views.xml',
         'views/pos_order_views.xml',
