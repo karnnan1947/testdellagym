@@ -178,6 +178,62 @@ class GymMembershipService(models.AbstractModel):
         return result
 
     @api.model
+    def get_branch_coaches_overview(self, branch_id, start_date, total_sessions, end_date=False,
+                                    session_duration=1.0):
+        """Fast single-RPC availability matrix of every coach at a branch for POS quick pick."""
+        duration = max(session_duration or 1.0, 0.5)
+        branch = self.env['res.branch'].browse(branch_id) if branch_id else self.env['res.branch']
+        coaches = self._branch_coaches(branch)
+        start = fields.Date.to_date(start_date) if start_date else fields.Date.context_today(self)
+        end = fields.Date.to_date(end_date) if end_date else False
+        if not coaches:
+            return {'hours': [], 'coaches': []}
+
+        max_last = max(self._package_last_day(c, start, end) for c in coaches)
+        bookings = self._coach_bookings(coaches, start, max_last)
+
+        coach_hours = {}
+        all_hours = set()
+        for coach in coaches:
+            cand = self._candidate_hours(coach, branch, duration=duration)
+            hrs = cand['morning'] + cand['evening']
+            coach_hours[coach.id] = hrs
+            all_hours.update(hrs)
+
+        sorted_hours = sorted(all_hours)
+        hours_meta = [{
+            'hour': h,
+            'short_label': format_hour_short(h) if duration == 1.0 else
+                f"{format_hour_short(h)}-{format_hour_short(h + duration)}",
+            'label': f"{format_hour(h)} - {format_hour(h + duration)}",
+        } for h in sorted_hours]
+
+        coach_rows = []
+        for coach in coaches:
+            shift_map = self._coach_shift_map(coach, branch)
+            allowed = set(coach_hours.get(coach.id, []))
+            slots_by_hour = {}
+            free_count = 0
+            for h in sorted_hours:
+                if h not in allowed:
+                    slots_by_hour[str(h)] = 'off'
+                    continue
+                dates, conflicts = self._slot_conflicts(
+                    coach, branch, start, total_sessions, end, h, shift_map, bookings, duration=duration)
+                if not dates or conflicts:
+                    slots_by_hour[str(h)] = 'booked'
+                else:
+                    slots_by_hour[str(h)] = 'free'
+                    free_count += 1
+            coach_rows.append({
+                'id': coach.id,
+                'name': coach.name,
+                'free_count': free_count,
+                'slots': slots_by_hour,
+            })
+        return {'hours': hours_meta, 'coaches': coach_rows}
+
+    @api.model
     def assert_coach_slot_free(self, branch_id, coach, product, start_date, end_date, slot_hour):
         """Raise ValidationError when the PT/class slot cannot be booked (shared by Sales and POS)."""
         tmpl = product.product_tmpl_id

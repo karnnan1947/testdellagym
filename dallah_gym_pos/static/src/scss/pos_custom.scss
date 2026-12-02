@@ -1,20 +1,484 @@
 .o_gym_checkout_modal {
-    section h6 {
-        letter-spacing: 0.02em;
+    --gym-surface: rgba(128, 128, 128, 0.08);
+    --gym-surface-strong: rgba(128, 128, 128, 0.14);
+    --gym-border: rgba(128, 128, 128, 0.24);
+    --gym-accent: #10b981;
+    --gym-accent-soft: rgba(16, 185, 129, 0.16);
+    --gym-pt: #6366f1;
+    --gym-pt-soft: rgba(99, 102, 241, 0.18);
+    --gym-danger: #ef4444;
+    --gym-danger-soft: rgba(239, 68, 68, 0.14);
+
+    .modal-body {
+        padding: 1rem 1.25rem;
     }
-    .o_gym_plan {
-        min-width: 14rem;
+
+    .o_gym_subtle {
+        opacity: 0.72;
+    }
+
+    .o_gym_micro_label {
+        font-size: 0.7rem;
+        letter-spacing: 0.07em;
         font-weight: 600;
     }
-    .o_gym_shift_label {
-        min-width: 7.5rem;
-    }
-    .o_gym_slot {
-        min-width: 5.5rem;
-    }
-}
 
-.o_gym_checkout_modal .o_gym_view_calendar {
-    font-weight: 600;
-    white-space: nowrap;
+    .o_gym_header_icon {
+        width: 2.25rem;
+        height: 2.25rem;
+        border-radius: 0.6rem;
+        background: var(--gym-pt-soft);
+        color: #818cf8;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.1rem;
+    }
+
+    .o_gym_counter_pill {
+        background: var(--gym-surface-strong);
+        border: 1px solid var(--gym-border);
+        border-radius: 999px;
+        padding: 0.35rem 0.85rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    /* Member card */
+    .o_gym_member_card {
+        background: linear-gradient(135deg, var(--gym-pt-soft), var(--gym-surface));
+        border: 1px solid var(--gym-border);
+        border-radius: 0.75rem;
+        padding: 0.85rem 1rem;
+    }
+
+    .o_gym_avatar {
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 50%;
+        background: var(--gym-pt);
+        color: #fff;
+        font-weight: 700;
+        font-size: 1rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        box-shadow: 0 2px 8px rgba(99, 102, 241, 0.35);
+    }
+
+    .o_gym_code_badge,
+    .o_gym_meta_badge {
+        background: var(--gym-surface-strong);
+        border: 1px solid var(--gym-border);
+        border-radius: 999px;
+        padding: 0.15rem 0.6rem;
+        font-size: 0.76rem;
+        font-weight: 600;
+    }
+
+    .o_gym_summary_pill {
+        background: var(--gym-surface-strong);
+        border: 1px solid var(--gym-border);
+        border-radius: 0.5rem;
+        padding: 0.3rem 0.7rem;
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+
+    .o_gym_summary_pill_pt {
+        background: var(--gym-pt-soft);
+        border-color: rgba(99, 102, 241, 0.45);
+        color: #a5b4fc;
+    }
+
+    /* Section Cards */
+    .o_gym_card {
+        background: var(--gym-surface);
+        border: 1px solid var(--gym-border);
+        border-radius: 0.75rem;
+        overflow: hidden;
+    }
+
+    .o_gym_card_head {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.6rem 1rem;
+        background: var(--gym-surface);
+        border-bottom: 1px solid var(--gym-border);
+        font-size: 0.9rem;
+    }
+
+    .o_gym_step_num {
+        width: 1.45rem;
+        height: 1.45rem;
+        border-radius: 50%;
+        background: var(--gym-pt);
+        color: #fff;
+        font-size: 0.78rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .o_gym_card_body {
+        padding: 0.85rem 1rem;
+    }
+
+    /* Plan rows */
+    .o_gym_plan_row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.55rem 0.75rem;
+        border-radius: 0.55rem;
+        background: var(--gym-surface);
+        border: 1px solid var(--gym-border);
+    }
+
+    .o_gym_plan_info {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .o_gym_type_badge {
+        border-radius: 0.4rem;
+        padding: 0.18rem 0.5rem;
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+
+    .o_badge_gym {
+        background: var(--gym-accent-soft);
+        color: #34d399;
+        border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+
+    .o_badge_pt {
+        background: var(--gym-pt-soft);
+        color: #a5b4fc;
+        border: 1px solid rgba(99, 102, 241, 0.45);
+    }
+
+    .o_gym_plan_dates {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        flex-wrap: wrap;
+    }
+
+    .o_gym_date_group {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        margin: 0;
+    }
+
+    .o_gym_date_input {
+        width: auto;
+        border-radius: 0.45rem;
+    }
+
+    .o_gym_end_pill {
+        background: var(--gym-surface-strong);
+        border: 1px solid var(--gym-border);
+        border-radius: 0.45rem;
+        padding: 0.25rem 0.65rem;
+        font-size: 0.85rem;
+    }
+
+    /* Turnstile branch chips */
+    .o_gym_branch_chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.45rem 0.85rem;
+        border-radius: 999px;
+        border: 1px solid var(--gym-border);
+        background: var(--gym-surface);
+        color: inherit;
+        font-weight: 600;
+        font-size: 0.85rem;
+        cursor: pointer;
+        transition: all 0.15s ease;
+
+        &:hover:not(:disabled) {
+            border-color: var(--gym-accent);
+        }
+
+        &.o_chip_active {
+            background: var(--gym-accent-soft);
+            border-color: var(--gym-accent);
+            color: #34d399;
+        }
+
+        &.o_chip_locked {
+            opacity: 0.9;
+            cursor: default;
+        }
+    }
+
+    .o_gym_lock_note {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: #fbbf24;
+    }
+
+    /* PT controls bar */
+    .o_gym_pt_controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 0.75rem;
+    }
+
+    .o_gym_control_group {
+        display: flex;
+        flex-direction: column;
+        min-width: 12rem;
+    }
+
+    .o_gym_control_actions {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .o_gym_btn_schedule {
+        background: var(--gym-pt);
+        color: #fff;
+        border: 1px solid var(--gym-pt);
+        font-weight: 600;
+        border-radius: 0.5rem;
+        padding: 0.35rem 0.85rem;
+        white-space: nowrap;
+
+        &:hover,
+        &.o_btn_active {
+            background: #4f46e5;
+            border-color: #4f46e5;
+            color: #fff;
+        }
+    }
+
+    .o_gym_btn_ext_cal {
+        background: var(--gym-surface-strong);
+        color: inherit;
+        border: 1px solid var(--gym-border);
+        font-weight: 600;
+        border-radius: 0.5rem;
+        padding: 0.35rem 0.75rem;
+        white-space: nowrap;
+
+        &:hover {
+            border-color: var(--gym-pt);
+        }
+    }
+
+    /* Instant All-Coaches Availability Matrix */
+    .o_gym_overview_panel {
+        background: var(--gym-surface);
+        border: 1px solid var(--gym-border);
+        border-radius: 0.65rem;
+        padding: 0.75rem;
+    }
+
+    .o_gym_overview_toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        margin-bottom: 0.65rem;
+    }
+
+    .o_gym_search_box {
+        max-width: 15rem;
+    }
+
+    .o_dot {
+        display: inline-block;
+        width: 0.55rem;
+        height: 0.55rem;
+        border-radius: 50%;
+        margin-right: 0.25rem;
+    }
+
+    .o_dot_free {
+        background: var(--gym-accent);
+    }
+
+    .o_dot_booked {
+        background: var(--gym-danger);
+    }
+
+    .o_gym_matrix_scroll {
+        max-height: 15.5rem;
+        overflow: auto;
+        border: 1px solid var(--gym-border);
+        border-radius: 0.5rem;
+    }
+
+    .o_gym_matrix_table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8rem;
+
+        th,
+        td {
+            padding: 0.4rem 0.45rem;
+            border-bottom: 1px solid var(--gym-border);
+            white-space: nowrap;
+        }
+
+        thead th {
+            position: sticky;
+            top: 0;
+            background: var(--bs-body-bg, #24262e);
+            z-index: 2;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .o_sticky_col {
+            position: sticky;
+            left: 0;
+            z-index: 1;
+            background: var(--bs-body-bg, #24262e);
+            text-align: left;
+            min-width: 10rem;
+            border-right: 1px solid var(--gym-border);
+        }
+
+        thead .o_sticky_col {
+            z-index: 3;
+        }
+    }
+
+    .o_cell_btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.7rem;
+        height: 1.5rem;
+        border-radius: 0.35rem;
+        border: 1px solid transparent;
+        font-size: 0.75rem;
+    }
+
+    .o_cell_free {
+        background: var(--gym-accent-soft);
+        border-color: rgba(16, 185, 129, 0.45);
+        color: #34d399;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--gym-accent);
+            color: #fff;
+        }
+
+        &.o_cell_selected {
+            background: var(--gym-pt);
+            border-color: #fff;
+            color: #fff;
+        }
+    }
+
+    .o_cell_booked {
+        background: var(--gym-danger-soft);
+        border-color: rgba(239, 68, 68, 0.3);
+        color: #f87171;
+        cursor: not-allowed;
+    }
+
+    .o_cell_off {
+        opacity: 0.35;
+    }
+
+    /* Slot Picker */
+    .o_gym_shift_block {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.6rem;
+    }
+
+    .o_gym_shift_title {
+        min-width: 7.75rem;
+        font-weight: 600;
+        font-size: 0.85rem;
+    }
+
+    .o_gym_slot_grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+        flex: 1;
+    }
+
+    .o_gym_slot_pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.38rem 0.75rem;
+        border-radius: 0.5rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+        border: 1px solid var(--gym-border);
+        transition: all 0.15s ease;
+
+        .o_slot_status_dot {
+            width: 0.5rem;
+            height: 0.5rem;
+            border-radius: 50%;
+            background: currentColor;
+        }
+
+        &.btn-outline-success {
+            background: var(--gym-accent-soft);
+            border-color: rgba(16, 185, 129, 0.45);
+            color: #34d399;
+
+            &:hover {
+                background: var(--gym-accent);
+                color: #fff;
+            }
+        }
+
+        &.btn-danger {
+            background: var(--gym-danger-soft);
+            border-color: rgba(239, 68, 68, 0.35);
+            color: #f87171;
+            opacity: 0.7;
+        }
+
+        &.btn-primary {
+            background: var(--gym-pt);
+            border-color: var(--gym-pt);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(99, 102, 241, 0.4);
+        }
+    }
+
+    .o_gym_empty_coach_hint {
+        padding: 0.65rem 0.9rem;
+        border-radius: 0.5rem;
+        background: var(--gym-surface);
+        border: 1px dashed var(--gym-border);
+        font-size: 0.85rem;
+        opacity: 0.8;
+    }
+
+    .o_gym_confirm_btn {
+        font-weight: 600;
+        box-shadow: 0 2px 10px rgba(99, 102, 241, 0.3);
+    }
 }

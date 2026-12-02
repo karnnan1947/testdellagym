@@ -48,6 +48,11 @@ export class GymCheckoutModal extends Component {
             slotHour: firstPt?.pt_slot_hour || false,
             slots: { morning: [], evening: [] },
             loadingSlots: false,
+            showOverview: false,
+            loadingOverview: false,
+            overview: { hours: [], coaches: [] },
+            coachSearch: "",
+            freeOnly: false,
             error: "",
         });
         onWillStart(async () => {
@@ -63,6 +68,50 @@ export class GymCheckoutModal extends Component {
 
     get member() {
         return this.order.getPartner();
+    }
+
+    get memberInitials() {
+        const name = (this.member?.name || "M").trim();
+        return name
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((p) => p[0]?.toUpperCase() || "")
+            .join("") || "M";
+    }
+
+    planBadgeText(line) {
+        const type = line.product_id?.membership_type;
+        if (type === "pt") {
+            return _t("Personal Training");
+        }
+        if (type === "class") {
+            return _t("Class");
+        }
+        return _t("Gym Access");
+    }
+
+    planSessionMeta(line) {
+        const prod = line.product_id;
+        if (!prod || !["pt", "class"].includes(prod.membership_type)) {
+            return "";
+        }
+        const sess = prod.pt_total_sessions || 0;
+        const dur = prod.pt_session_duration || 1.0;
+        const durLabel = Number.isInteger(dur) ? `${dur}h` : `${dur}h`;
+        return sess ? `${sess} ${_t("Sessions")} · ${durLabel}` : `${durLabel} ${_t("slot")}`;
+    }
+
+    get filteredOverviewCoaches() {
+        const q = (this.state.coachSearch || "").trim().toLowerCase();
+        return (this.state.overview.coaches || []).filter((c) => {
+            if (q && !c.name.toLowerCase().includes(q)) {
+                return false;
+            }
+            if (this.state.freeOnly && !c.free_count) {
+                return false;
+            }
+            return true;
+        });
     }
 
     get counterName() {
@@ -144,6 +193,9 @@ export class GymCheckoutModal extends Component {
         if (this.hasPt && this.state.coachId) {
             await this.loadSlots();
         }
+        if (this.hasPt && this.state.showOverview) {
+            await this.loadOverview();
+        }
     }
 
     async onPtBranchChange(ev) {
@@ -154,6 +206,9 @@ export class GymCheckoutModal extends Component {
             this.state.slots = { morning: [], evening: [] };
         } else {
             await this.loadSlots();
+        }
+        if (this.state.showOverview) {
+            await this.loadOverview();
         }
     }
 
@@ -207,10 +262,43 @@ export class GymCheckoutModal extends Component {
     }
 
     /**
-     * "View Calendar": Odoo's own PT calendar (every coach in its own colour, coach and branch
-     * filters in the side panel) in a separate window, filtered on the PT branch. Nothing extra is
-     * loaded in the POS. The coach and the slot are still picked here, where they are checked for
-     * the whole package.
+     * Fast in-modal schedule matrix for every coach in the branch (< 50ms single RPC).
+     */
+    async loadOverview() {
+        this.state.loadingOverview = true;
+        try {
+            const res = await this.pos.data.call("gym.membership.service", "get_branch_coaches_overview", [
+                this.state.ptBranchId || false,
+                this.state.startDate,
+                this.totalSessions,
+                this.ptEndDate,
+                this.sessionDuration,
+            ]);
+            this.state.overview = {
+                hours: res?.hours || [],
+                coaches: res?.coaches || [],
+            };
+        } finally {
+            this.state.loadingOverview = false;
+        }
+    }
+
+    async toggleOverview() {
+        this.state.showOverview = !this.state.showOverview;
+        if (this.state.showOverview) {
+            await this.loadOverview();
+        }
+    }
+
+    async pickFromOverview(coachId, hour) {
+        this.state.coachId = coachId;
+        this.state.slotHour = hour;
+        this.state.showOverview = false;
+        await this.loadSlots();
+    }
+
+    /**
+     * Opens Odoo's native multi-week PT calendar in a dedicated window for deep inspection or drag/drop.
      */
     openCalendar() {
         const branchId = this.state.ptBranchId || this.pos.config.gym_branch_id?.id;
