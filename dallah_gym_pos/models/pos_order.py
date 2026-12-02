@@ -71,8 +71,9 @@ class PosOrder(models.Model):
             if is_plan and line.coach_id:
                 note = f"{self.env._('Coach')}: {line.coach_id.name}"
                 if line.pt_slot_hour:
+                    duration = product.product_tmpl_id.pt_session_duration or 1.0
                     note += (f"  |  {self.env._('Time')}: {format_hour(line.pt_slot_hour)}"
-                             f" - {format_hour(line.pt_slot_hour + 1)}")
+                             f" - {format_hour(line.pt_slot_hour + duration)}")
                 notes.append(note)
             rows.append({
                 'name': f"[{product.default_code}] {product.name}" if product.default_code else product.name,

@@ -16,11 +16,15 @@ class ProductTemplate(models.Model):
         [('days', 'Days'), ('weeks', 'Weeks'), ('months', 'Months'), ('years', 'Years')],
         string='Duration Unit', default='months')
     pt_total_sessions = fields.Integer(string='Total Sessions', default=0)
+    pt_session_duration = fields.Float(
+        string='Session Duration (Hours)', default=1.0,
+        help='Duration of each PT/Class session in hours (e.g. 1.0 = 1 hour, 2.0 = 2 hours).')
     reminder_days_before = fields.Integer(
         string='Reminder Lead (Days)', default=10,
         help='Days before expiry to trigger automated email notice.')
 
-    @api.constrains('is_gym_membership', 'membership_type', 'membership_duration_val', 'pt_total_sessions')
+    @api.constrains('is_gym_membership', 'membership_type', 'membership_duration_val',
+                    'pt_total_sessions', 'pt_session_duration')
     def _check_gym_membership_fields(self):
         for tmpl in self:
             if not tmpl.is_gym_membership:
@@ -30,3 +34,6 @@ class ProductTemplate(models.Model):
             if tmpl.membership_type in ('pt', 'class') and tmpl.pt_total_sessions <= 0:
                 raise ValidationError(self.env._(
                     "Total Sessions must be greater than 0 for Personal Training or Class packages."))
+            if tmpl.membership_type in ('pt', 'class') and tmpl.pt_session_duration <= 0:
+                raise ValidationError(self.env._(
+                    "Session Duration must be greater than 0 for Personal Training or Class packages."))

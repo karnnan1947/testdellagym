@@ -55,11 +55,12 @@ class GymMembershipService(models.AbstractModel):
 
     @api.model
     def _plan_session_dates(self, coach, branch, start_date, total_sessions, hour, end_date=False,
-                            shift_map=None):
+                            shift_map=None, duration=1.0):
         """Next `total_sessions` coach working days from start_date (skipping off-days)."""
         dates = []
         if not total_sessions:
             return dates
+        duration = max(duration or 1.0, 0.5)
         horizon = max(coach.booking_horizon_days or 30, 1)
         last_day = end_date or (start_date + timedelta(days=horizon - 1))
         has_shifts = bool(coach.coach_shift_ids)
@@ -77,19 +78,20 @@ class GymMembershipService(models.AbstractModel):
         max_limit = (last_day + timedelta(days=7)) if last_day else (start_date + timedelta(days=horizon + 7))
         while day <= max_limit and len(dates) < total_sessions:
             if not has_shifts or any(
-                    start <= hour and hour + 1 <= end for start, end in shift_map.get(day.weekday(), ())):
+                    start <= hour and hour + duration <= end for start, end in shift_map.get(day.weekday(), ())):
                 dates.append(day)
             day += timedelta(days=1)
         return dates
 
     @api.model
-    def _candidate_hours(self, coach, branch):
+    def _candidate_hours(self, coach, branch, duration=1.0):
+        duration = max(duration or 1.0, 0.5)
         if not coach or not coach.coach_shift_ids:
             return {'morning': list(MORNING_HOURS), 'evening': list(EVENING_HOURS)}
         hours = set()
         for shift in coach.coach_shift_ids.filtered(lambda s: not branch or s.branch_id == branch):
             h = shift.start_hour
-            while h + 1 <= shift.end_hour:
+            while h + duration <= shift.end_hour:
                 hours.add(h)
                 h += 1
         return {
@@ -129,21 +131,24 @@ class GymMembershipService(models.AbstractModel):
         return bookings
 
     @api.model
-    def _slot_conflicts(self, coach, branch, start, total_sessions, end, hour, shift_map, bookings):
+    def _slot_conflicts(self, coach, branch, start, total_sessions, end, hour, shift_map, bookings, duration=1.0):
         """(planned dates, [(date, session)]) of a package booked at `hour` (one conflict per day)."""
+        duration = max(duration or 1.0, 0.5)
         dates = self._plan_session_dates(coach, branch, start, total_sessions or 1, hour, end,
-                                         shift_map=shift_map)
+                                         shift_map=shift_map, duration=duration)
         conflicts = []
         for day in dates:
             session = next((s for s in bookings.get((coach.id, day), ())
-                            if s.start_hour < hour + 1 and s.end_hour > hour), None)
+                            if s.start_hour < hour + duration and s.end_hour > hour), None)
             if session:
                 conflicts.append((day, session))
         return dates, conflicts
 
     @api.model
-    def get_branch_coach_slots(self, branch_id, coach_id, start_date, total_sessions, end_date=False):
+    def get_branch_coach_slots(self, branch_id, coach_id, start_date, total_sessions, end_date=False,
+                               session_duration=1.0):
         """Coaches of the branch + morning/evening slots with conflict booleans."""
+        duration = max(session_duration or 1.0, 0.5)
         branch = self.env['res.branch'].browse(branch_id) if branch_id else self.env['res.branch']
         coaches = self._branch_coaches(branch)
         result = {
@@ -158,14 +163,16 @@ class GymMembershipService(models.AbstractModel):
             return result
         shift_map = self._coach_shift_map(coach, branch)
         bookings = self._coach_bookings(coach, start, self._package_last_day(coach, start, end))
-        for shift_key, hours in self._candidate_hours(coach, branch).items():
+        for shift_key, hours in self._candidate_hours(coach, branch, duration=duration).items():
             for hour in hours:
                 dates, conflicts = self._slot_conflicts(
-                    coach, branch, start, total_sessions, end, hour, shift_map, bookings)
+                    coach, branch, start, total_sessions, end, hour, shift_map, bookings, duration=duration)
+                short = format_hour_short(hour) if duration == 1.0 else \
+                    f"{format_hour_short(hour)} - {format_hour_short(hour + duration)}"
                 result[shift_key].append({
                     'hour': hour,
-                    'label': f"{format_hour(hour)} - {format_hour(hour + 1)}",
-                    'short_label': format_hour_short(hour),
+                    'label': f"{format_hour(hour)} - {format_hour(hour + duration)}",
+                    'short_label': short,
                     'booked': bool(conflicts) or not dates,
                 })
         return result
@@ -178,8 +185,9 @@ class GymMembershipService(models.AbstractModel):
             return
         if not coach:
             raise ValidationError(self.env._("Please select a coach for %s.", product.display_name))
+        duration = tmpl.pt_session_duration or 1.0
         slots = self.get_branch_coach_slots(
-            branch_id, coach.id, start_date, tmpl.pt_total_sessions, end_date)
+            branch_id, coach.id, start_date, tmpl.pt_total_sessions, end_date, session_duration=duration)
         slot = next((s for s in slots['morning'] + slots['evening'] if s['hour'] == slot_hour), None)
         if not slot:
             raise ValidationError(self.env._(
@@ -277,8 +285,9 @@ class GymMembershipService(models.AbstractModel):
     def _generate_pt_sessions(self, membership, total_sessions):
         Session = self.env['gym.pt.session']
         coach, branch, hour = membership.coach_id, membership.branch_id, membership.pt_slot_hour
+        duration = max(membership.product_id.product_tmpl_id.pt_session_duration or 1.0, 0.5)
         dates = self._plan_session_dates(coach, branch, membership.start_date, total_sessions, hour,
-                                         membership.end_date)
+                                         membership.end_date, duration=duration)
         if dates and membership.end_date and dates[-1] > membership.end_date:
             membership.end_date = dates[-1]
         vals_list = [{
@@ -288,7 +297,7 @@ class GymMembershipService(models.AbstractModel):
             'membership_id': membership.id,
             'session_date': day,
             'start_hour': hour,
-            'end_hour': hour + 1,
+            'end_hour': hour + duration,
             'session_number': idx,
         } for idx, day in enumerate(dates, start=1)]
         try:

@@ -30,7 +30,7 @@ class ProductTemplate(models.Model):
     def _load_pos_data_fields(self, config):
         fields = super()._load_pos_data_fields(config)
         return fields + ['is_gym_membership', 'membership_type', 'membership_duration_val',
-                         'membership_duration_unit', 'pt_total_sessions']
+                         'membership_duration_unit', 'pt_total_sessions', 'pt_session_duration']
 
 
 class HrEmployee(models.Model):

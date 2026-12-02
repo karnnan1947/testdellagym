@@ -103,6 +103,10 @@ export class GymCheckoutModal extends Component {
         return Math.max(...this.ptLines.map((l) => l.product_id.pt_total_sessions || 0), 1);
     }
 
+    get sessionDuration() {
+        return Math.max(...this.ptLines.map((l) => l.product_id.pt_session_duration || 1.0), 1.0);
+    }
+
     get coaches() {
         const branchId = this.state.ptBranchId;
         return this.pos.models["hr.employee"].filter(
@@ -173,6 +177,7 @@ export class GymCheckoutModal extends Component {
                 this.state.startDate,
                 this.totalSessions,
                 this.ptEndDate,
+                this.sessionDuration,
             ]);
             this.state.slots = { morning: res.morning || [], evening: res.evening || [] };
             const selected = [...this.state.slots.morning, ...this.state.slots.evening].find(

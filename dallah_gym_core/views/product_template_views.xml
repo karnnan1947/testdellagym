@@ -25,6 +25,8 @@
                         <group>
                             <field name="pt_total_sessions" invisible="membership_type not in ('pt', 'class')"
                                    required="is_gym_membership and membership_type in ('pt', 'class')"/>
+                            <field name="pt_session_duration" invisible="membership_type not in ('pt', 'class')"
+                                   required="is_gym_membership and membership_type in ('pt', 'class')"/>
                             <field name="reminder_days_before"/>
                         </group>
                     </group>
