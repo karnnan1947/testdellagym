@@ -1,280 +1,202 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates id="template" xml:space="preserve">
     <t t-name="dallah_gym_pos.GymCheckoutModal">
-        <Dialog size="'xl'" contentClass="'o_gym_checkout_modal'">
+        <Dialog size="'lg'" contentClass="'o_gym_checkout_modal'">
             <t t-set-slot="header">
-                <div class="o_gym_modal_header d-flex w-100 justify-content-between align-items-center gap-3">
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="o_gym_header_icon">
-                            <i class="fa fa-id-card-o"/>
-                        </span>
-                        <div>
-                            <h5 class="modal-title m-0 fw-bold">Membership &amp; PT Checkout</h5>
-                            <div class="o_gym_subtle small">Confirm validity, turnstile access &amp; trainer schedule</div>
-                        </div>
-                    </div>
-                    <span class="o_gym_counter_pill">
-                        <i class="fa fa-desktop me-1"/>
-                        <t t-out="this.counterName"/>
-                    </span>
+                <div class="d-flex w-100 justify-content-between align-items-center gap-2">
+                    <h5 class="modal-title m-0 fw-bold">Membership &amp; PT Checkout</h5>
+                    <span class="o_gym_counter_pill" t-out="this.counterName"/>
                 </div>
             </t>
 
-            <!-- Member Summary Card -->
-            <div class="o_gym_member_card mb-3">
-                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-                    <div class="d-flex align-items-center gap-3">
-                        <div class="o_gym_avatar" t-out="this.memberInitials"/>
-                        <div>
-                            <div class="o_gym_subtle text-uppercase o_gym_micro_label">Enrolling Member</div>
-                            <div class="fs-5 fw-bold d-flex align-items-center gap-2 flex-wrap">
-                                <span t-out="this.member?.name"/>
-                                <span t-if="this.member?.member_id_code" class="o_gym_code_badge">
-                                    <i class="fa fa-hashtag me-1"/>
-                                    <t t-out="this.member.member_id_code"/>
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="d-flex align-items-center gap-2">
-                        <span class="o_gym_summary_pill">
-                            <i class="fa fa-ticket me-1"/>
-                            <t t-out="this.gymLines.length"/> Plan(s)
-                        </span>
-                        <span t-if="this.hasPt" class="o_gym_summary_pill o_gym_summary_pill_pt">
-                            <i class="fa fa-bolt me-1"/>
-                            PT Included
-                        </span>
-                    </div>
-                </div>
+            <!-- Compact Member Strip -->
+            <div class="o_gym_member_strip mb-2">
+                <span class="o_gym_subtle small me-2">Member</span>
+                <strong t-out="this.member?.name"/>
+                <span t-if="this.member?.member_id_code" class="o_gym_code_badge ms-2"
+                      t-out="'#' + this.member.member_id_code"/>
             </div>
 
-            <!-- 1. Validity Dates Card -->
-            <section class="o_gym_card mb-3">
-                <div class="o_gym_card_head">
-                    <span class="o_gym_step_num">1</span>
-                    <span class="fw-bold">Subscription Plans &amp; Validity Dates</span>
-                    <span class="ms-auto o_gym_subtle small">Auto-computed per plan</span>
-                </div>
-                <div class="o_gym_card_body d-flex flex-column gap-2">
+            <!-- 1. Validity Dates -->
+            <section class="o_gym_section mb-2">
+                <div class="o_gym_section_label">Validity Dates</div>
+                <div class="d-flex flex-column gap-2">
                     <div t-foreach="this.gymLines" t-as="line" t-key="line.uuid" class="o_gym_plan_row">
-                        <div class="o_gym_plan_info">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
                             <span class="o_gym_type_badge"
                                   t-att-class="line.product_id.membership_type === 'gym' ? 'o_badge_gym' : 'o_badge_pt'"
                                   t-out="this.planBadgeText(line)"/>
                             <span class="fw-semibold" t-out="line.getFullProductName()"/>
-                            <span t-if="this.planSessionMeta(line)" class="o_gym_meta_badge"
-                                  t-out="this.planSessionMeta(line)"/>
+                            <span t-if="this.planSessionMeta(line)" class="o_gym_subtle small"
+                                  t-out="'(' + this.planSessionMeta(line) + ')'"/>
                         </div>
-                        <div class="o_gym_plan_dates">
-                            <label class="o_gym_date_group">
-                                <span class="o_gym_subtle small">Start</span>
-                                <input type="date" class="form-control form-control-sm o_gym_date_input"
-                                       t-att-value="this.state.startDate"
-                                       t-on-change="this.onStartDateChange"/>
-                            </label>
-                            <i class="fa fa-long-arrow-right o_gym_subtle"/>
-                            <div class="o_gym_end_pill">
-                                <span class="o_gym_subtle small me-1">Ends</span>
-                                <strong t-out="this.endDateFor(line)"/>
-                            </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <input type="date" class="form-control form-control-sm o_gym_input"
+                                   t-att-value="this.state.startDate"
+                                   t-on-change="this.onStartDateChange"/>
+                            <span class="o_gym_subtle">→</span>
+                            <span class="o_gym_end_pill" t-out="this.endDateFor(line)"/>
                         </div>
                     </div>
                 </div>
             </section>
 
-            <!-- 2. Branch Turnstile Access Card -->
-            <section class="o_gym_card mb-3">
-                <div class="o_gym_card_head">
-                    <span class="o_gym_step_num">2</span>
-                    <span class="fw-bold">Turnstile Gate Access</span>
-                    <span t-if="this.isLadiesCounter" class="ms-auto o_gym_lock_note">
-                        <i class="fa fa-lock me-1"/>Ladies Single-Branch Locked
-                    </span>
-                    <span t-else="" class="ms-auto o_gym_subtle small">Tap to allow/remove branch gates</span>
+            <!-- 2. Branch Turnstile Access -->
+            <section class="o_gym_section mb-2">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="o_gym_section_label mb-0">Turnstile Access</span>
+                    <span t-if="this.isLadiesCounter" class="o_gym_lock_note">Ladies branch only</span>
                 </div>
-                <div class="o_gym_card_body">
-                    <div class="d-flex flex-wrap gap-2">
-                        <button type="button"
-                                t-foreach="this.branches" t-as="branch" t-key="branch.id"
-                                class="o_gym_branch_chip"
-                                t-att-class="{'o_chip_active': this.isBranchChecked(branch), 'o_chip_locked': this.isLadiesCounter}"
-                                t-att-disabled="this.isLadiesCounter"
-                                t-on-click="() => this.toggleBranch(branch)">
-                            <i class="fa" t-att-class="this.isBranchChecked(branch) ? 'fa-check-circle' : 'fa-circle-o'"/>
-                            <span t-out="branch.display_name or branch.name"/>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button"
+                            t-foreach="this.branches" t-as="branch" t-key="branch.id"
+                            class="o_gym_branch_chip"
+                            t-att-class="{'o_chip_active': this.isBranchChecked(branch), 'o_chip_locked': this.isLadiesCounter}"
+                            t-att-disabled="this.isLadiesCounter"
+                            t-on-click="() => this.toggleBranch(branch)">
+                        <span class="o_chip_dot"/>
+                        <span t-out="branch.display_name or branch.name"/>
+                    </button>
+                </div>
+            </section>
+
+            <!-- 3. Personal Training Slot -->
+            <section t-if="this.hasPt" class="o_gym_section mb-1">
+                <div class="o_gym_section_label">Personal Training Slot</div>
+                <div class="row g-2 align-items-end mb-2">
+                    <div class="col-sm-4">
+                        <label class="form-label o_gym_field_label">Training Branch</label>
+                        <select class="form-select o_gym_select" t-on-change="this.onPtBranchChange">
+                            <option value="">Select branch...</option>
+                            <option t-foreach="this.branches" t-as="branch" t-key="branch.id" t-att-value="branch.id"
+                                    t-att-selected="branch.id === this.state.ptBranchId" t-out="branch.name"/>
+                        </select>
+                    </div>
+                    <div class="col-sm-4">
+                        <label class="form-label o_gym_field_label">Coach</label>
+                        <select class="form-select o_gym_select" t-on-change="this.onCoachChange">
+                            <option value="">Select coach...</option>
+                            <option t-foreach="this.coaches" t-as="coach" t-key="coach.id" t-att-value="coach.id"
+                                    t-att-selected="coach.id === this.state.coachId" t-out="coach.name"/>
+                        </select>
+                    </div>
+                    <div class="col-sm-4 d-flex gap-2">
+                        <button type="button" class="btn btn-primary o_gym_action_btn flex-grow-1"
+                                t-att-class="this.state.showOverview ? 'active' : ''"
+                                title="Compare all coaches and pick a slot directly"
+                                t-on-click="this.toggleOverview">
+                            <t t-if="this.state.showOverview">Hide Grid</t>
+                            <t t-else="">View Calendar</t>
+                        </button>
+                        <button type="button" class="btn btn-secondary o_gym_action_btn"
+                                title="Open full Odoo PT Calendar in a new tab"
+                                t-on-click="this.openCalendar">Full
                         </button>
                     </div>
                 </div>
-            </section>
 
-            <!-- 3. Personal Training Slot Card -->
-            <section t-if="this.hasPt" class="o_gym_card mb-2">
-                <div class="o_gym_card_head">
-                    <span class="o_gym_step_num">3</span>
-                    <span class="fw-bold">Personal Training Schedule</span>
-                    <span class="ms-auto o_gym_meta_badge">
-                        <i class="fa fa-users me-1"/>
-                        <t t-out="this.coaches.length"/> Coach(es)
-                    </span>
+                <!-- Instant In-Modal Multi-Coach Availability Matrix -->
+                <div t-if="this.state.showOverview" class="o_gym_overview_panel mb-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <input type="text" class="form-control form-control-sm o_gym_search_input"
+                               placeholder="Search coach..."
+                               t-att-value="this.state.coachSearch"
+                               t-on-input="(ev) => this.state.coachSearch = ev.target.value"/>
+                        <label class="form-check form-switch m-0 d-flex align-items-center gap-2 small">
+                            <input type="checkbox" class="form-check-input m-0"
+                                   t-att-checked="this.state.freeOnly"
+                                   t-on-change="() => this.state.freeOnly = !this.state.freeOnly"/>
+                            <span>Free only</span>
+                        </label>
+                        <div class="ms-auto d-flex align-items-center gap-2 small o_gym_subtle">
+                            <span><span class="o_dot o_dot_free"/> Free</span>
+                            <span><span class="o_dot o_dot_booked"/> Booked</span>
+                        </div>
+                    </div>
+
+                    <div t-if="this.state.loadingOverview" class="text-center py-2 o_gym_subtle small">
+                        Loading coach availability...
+                    </div>
+                    <div t-elif="!this.filteredOverviewCoaches.length" class="text-center py-2 o_gym_subtle small">
+                        No matching coaches found for this branch.
+                    </div>
+                    <div t-else="" class="o_gym_matrix_scroll">
+                        <table class="o_gym_matrix_table">
+                            <thead>
+                                <tr>
+                                    <th class="o_sticky_col">Coach</th>
+                                    <th t-foreach="this.state.overview.hours" t-as="hr" t-key="hr.hour"
+                                        t-att-title="hr.label" t-out="hr.short_label"/>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="this.filteredOverviewCoaches" t-as="c" t-key="c.id">
+                                    <td class="o_sticky_col fw-semibold" t-out="c.name"/>
+                                    <td t-foreach="this.state.overview.hours" t-as="hr" t-key="hr.hour" class="text-center">
+                                        <t t-set="cellState" t-value="this.cellStateFor(c, hr.hour)"/>
+                                        <button t-if="cellState === 'free'" type="button"
+                                                class="o_cell_btn o_cell_free"
+                                                t-att-class="{'o_cell_selected': c.id === this.state.coachId and hr.hour === this.state.slotHour}"
+                                                t-att-title="c.name + ' · ' + hr.label + ' (Available)'"
+                                                t-on-click="() => this.pickFromOverview(c.id, hr.hour)">✓</button>
+                                        <span t-elif="cellState === 'booked'" class="o_cell_btn o_cell_booked"
+                                              t-att-title="c.name + ' · ' + hr.label + ' (Booked)'">×</span>
+                                        <span t-else="" class="o_cell_off">—</span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
-                <div class="o_gym_card_body">
-                    <!-- Controls bar -->
-                    <div class="o_gym_pt_controls mb-3">
-                        <div class="o_gym_control_group">
-                            <label class="o_gym_subtle small mb-1">Training Branch</label>
-                            <select class="form-select form-select-sm o_gym_select" t-on-change="this.onPtBranchChange">
-                                <option value="">-- Select Branch --</option>
-                                <option t-foreach="this.branches" t-as="branch" t-key="branch.id" t-att-value="branch.id"
-                                        t-att-selected="branch.id === this.state.ptBranchId" t-out="branch.name"/>
-                            </select>
-                        </div>
-                        <div class="o_gym_control_group flex-grow-1">
-                            <label class="o_gym_subtle small mb-1">Select Coach</label>
-                            <select class="form-select form-select-sm o_gym_select" t-on-change="this.onCoachChange">
-                                <option value="">-- Choose a Coach --</option>
-                                <option t-foreach="this.coaches" t-as="coach" t-key="coach.id" t-att-value="coach.id"
-                                        t-att-selected="coach.id === this.state.coachId" t-out="coach.name"/>
-                            </select>
-                        </div>
-                        <div class="o_gym_control_actions">
-                            <button type="button" class="btn btn-sm o_gym_btn_schedule"
-                                    t-att-class="this.state.showOverview ? 'o_btn_active' : ''"
-                                    title="Compare all coaches and pick an available slot immediately"
-                                    t-on-click="this.toggleOverview">
-                                <i class="fa fa-th me-1"/>
-                                <t t-if="this.state.showOverview">Hide All Coaches</t>
-                                <t t-else="">View Calendar</t>
+
+                <!-- Selected Coach Slot Picker -->
+                <div t-if="this.state.loadingSlots" class="text-center py-2 o_gym_subtle small">
+                    Checking coach slots...
+                </div>
+                <div t-elif="this.state.coachId" class="d-flex flex-column gap-2 pt-1">
+                    <div class="o_gym_shift_block">
+                        <span class="o_gym_shift_title">Morning</span>
+                        <div class="o_gym_slot_grid">
+                            <button type="button"
+                                    t-foreach="this.state.slots.morning" t-as="slot" t-key="slot.hour"
+                                    class="o_gym_slot_pill"
+                                    t-att-class="this.slotClass(slot)"
+                                    t-att-title="slot.label"
+                                    t-on-click="() => this.selectSlot(slot)">
+                                <span class="o_slot_status_dot"/>
+                                <span t-out="slot.short_label"/>
                             </button>
-                            <button type="button" class="btn btn-sm o_gym_btn_ext_cal"
-                                    title="Open full Odoo native PT Calendar in another tab"
-                                    t-on-click="this.openCalendar">
-                                <i class="fa fa-external-link me-1"/>Full Calendar
+                            <span t-if="!this.state.slots.morning.length" class="o_gym_subtle small">No morning shift</span>
+                        </div>
+                    </div>
+                    <div class="o_gym_shift_block">
+                        <span class="o_gym_shift_title">Evening</span>
+                        <div class="o_gym_slot_grid">
+                            <button type="button"
+                                    t-foreach="this.state.slots.evening" t-as="slot" t-key="slot.hour"
+                                    class="o_gym_slot_pill"
+                                    t-att-class="this.slotClass(slot)"
+                                    t-att-title="slot.label"
+                                    t-on-click="() => this.selectSlot(slot)">
+                                <span class="o_slot_status_dot"/>
+                                <span t-out="slot.short_label"/>
                             </button>
+                            <span t-if="!this.state.slots.evening.length" class="o_gym_subtle small">No evening shift</span>
                         </div>
                     </div>
-
-                    <!-- Instant In-Modal Multi-Coach Availability Matrix -->
-                    <div t-if="this.state.showOverview" class="o_gym_overview_panel mb-3">
-                        <div class="o_gym_overview_toolbar">
-                            <div class="input-group input-group-sm o_gym_search_box">
-                                <span class="input-group-text"><i class="fa fa-search"/></span>
-                                <input type="text" class="form-control" placeholder="Search coach..."
-                                       t-att-value="this.state.coachSearch"
-                                       t-on-input="(ev) => this.state.coachSearch = ev.target.value"/>
-                            </div>
-                            <label class="form-check form-switch m-0 d-flex align-items-center gap-2 small">
-                                <input type="checkbox" class="form-check-input m-0"
-                                       t-att-checked="this.state.freeOnly"
-                                       t-on-change="() => this.state.freeOnly = !this.state.freeOnly"/>
-                                <span>Only coaches with free slots</span>
-                            </label>
-                            <div class="ms-auto d-flex align-items-center gap-2 small o_gym_subtle">
-                                <span><span class="o_dot o_dot_free"/> Free (click to pick)</span>
-                                <span><span class="o_dot o_dot_booked"/> Booked</span>
-                            </div>
-                        </div>
-
-                        <div t-if="this.state.loadingOverview" class="text-center py-3 o_gym_subtle">
-                            <i class="fa fa-spinner fa-spin me-2"/>Loading coach availability...
-                        </div>
-                        <div t-elif="!this.filteredOverviewCoaches.length" class="text-center py-3 o_gym_subtle">
-                            No matching coaches found for this branch.
-                        </div>
-                        <div t-else="" class="o_gym_matrix_scroll">
-                            <table class="o_gym_matrix_table">
-                                <thead>
-                                    <tr>
-                                        <th class="o_sticky_col">Coach</th>
-                                        <th t-foreach="this.state.overview.hours" t-as="hr" t-key="hr.hour"
-                                            t-att-title="hr.label" t-out="hr.short_label"/>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr t-foreach="this.filteredOverviewCoaches" t-as="c" t-key="c.id">
-                                        <td class="o_sticky_col fw-semibold">
-                                            <span t-out="c.name"/>
-                                        </td>
-                                        <td t-foreach="this.state.overview.hours" t-as="hr" t-key="hr.hour" class="text-center">
-                                            <t t-set="cellState" t-value="this.cellStateFor(c, hr.hour)"/>
-                                            <button t-if="cellState === 'free'" type="button"
-                                                    class="o_cell_btn o_cell_free"
-                                                    t-att-class="{'o_cell_selected': c.id === this.state.coachId and hr.hour === this.state.slotHour}"
-                                                    t-att-title="c.name + ' · ' + hr.label + ' (Available)'"
-                                                    t-on-click="() => this.pickFromOverview(c.id, hr.hour)">
-                                                <i class="fa fa-check"/>
-                                            </button>
-                                            <span t-elif="cellState === 'booked'" class="o_cell_btn o_cell_booked"
-                                                  t-att-title="c.name + ' · ' + hr.label + ' (Booked)'">
-                                                <i class="fa fa-times"/>
-                                            </span>
-                                            <span t-else="" class="o_cell_off">—</span>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-
-                    <!-- Selected Coach Morning & Evening Slot Picker -->
-                    <div t-if="this.state.loadingSlots" class="text-center py-2 o_gym_subtle">
-                        <i class="fa fa-spinner fa-spin me-2"/>Checking coach availability...
-                    </div>
-                    <div t-elif="this.state.coachId" class="o_gym_slots_container">
-                        <div class="o_gym_shift_block mb-2">
-                            <div class="o_gym_shift_title">
-                                <i class="fa fa-sun-o text-warning me-1"/>Morning Slots
-                            </div>
-                            <div class="o_gym_slot_grid">
-                                <button type="button"
-                                        t-foreach="this.state.slots.morning" t-as="slot" t-key="slot.hour"
-                                        class="o_gym_slot_pill"
-                                        t-att-class="this.slotClass(slot)"
-                                        t-att-title="slot.label"
-                                        t-on-click="() => this.selectSlot(slot)">
-                                    <span class="o_slot_status_dot"/>
-                                    <span t-out="slot.short_label"/>
-                                </button>
-                                <span t-if="!this.state.slots.morning.length" class="o_gym_subtle small">No morning shift configured</span>
-                            </div>
-                        </div>
-                        <div class="o_gym_shift_block">
-                            <div class="o_gym_shift_title">
-                                <i class="fa fa-moon-o text-info me-1"/>Evening Slots
-                            </div>
-                            <div class="o_gym_slot_grid">
-                                <button type="button"
-                                        t-foreach="this.state.slots.evening" t-as="slot" t-key="slot.hour"
-                                        class="o_gym_slot_pill"
-                                        t-att-class="this.slotClass(slot)"
-                                        t-att-title="slot.label"
-                                        t-on-click="() => this.selectSlot(slot)">
-                                    <span class="o_slot_status_dot"/>
-                                    <span t-out="slot.short_label"/>
-                                </button>
-                                <span t-if="!this.state.slots.evening.length" class="o_gym_subtle small">No evening shift configured</span>
-                            </div>
-                        </div>
-                    </div>
-                    <div t-else="" class="o_gym_empty_coach_hint">
-                        <i class="fa fa-hand-pointer-o me-2"/>
-                        Select a coach above or click <strong>View Calendar</strong> to compare all coaches instantly.
-                    </div>
+                </div>
+                <div t-else="" class="o_gym_subtle small pt-1">
+                    Pick a coach or click <strong>View Calendar</strong> to see all coaches' free slots.
                 </div>
             </section>
 
-            <div t-if="this.state.error" class="alert alert-danger mt-2 mb-0 d-flex align-items-center gap-2">
-                <i class="fa fa-exclamation-triangle"/>
-                <span t-out="this.state.error"/>
-            </div>
+            <div t-if="this.state.error" class="alert alert-danger mt-2 mb-0 py-2 small" t-out="this.state.error"/>
 
             <t t-set-slot="footer">
                 <div class="d-flex w-100 justify-content-between align-items-center gap-2">
-                    <button class="btn btn-secondary btn-lg px-4" t-on-click="this.props.close">
-                        <i class="fa fa-arrow-left me-2"/>Back to Cart
-                    </button>
-                    <button class="btn btn-primary btn-lg px-4 o_gym_confirm_btn" t-on-click="this.confirm">
-                        <i class="fa fa-check-circle me-2"/>Confirm &amp; Proceed to Payment
+                    <button class="btn btn-secondary px-3" t-on-click="this.props.close">Back to Cart</button>
+                    <button class="btn btn-primary px-4 fw-semibold" t-on-click="this.confirm">
+                        Confirm &amp; Proceed to Payment
                     </button>
                 </div>
             </t>
