@@ -49,10 +49,14 @@ class SaleOrder(models.Model):
 
     def _action_confirm(self):
         gym_orders = self.filtered('has_gym_membership')
+        Service = self.env['gym.membership.service']
+        for order in gym_orders:
+            Service.assert_member_gender_allowed(
+                order.partner_id, order.branch_id, order.allowed_branch_ids)
         gym_orders._check_gym_coach_slots()
         res = super()._action_confirm()
         # sudo: salespeople / cashiers may not be gym managers or hold the branch
-        Service = self.env['gym.membership.service'].sudo()
+        Service = Service.sudo()
         for order in gym_orders:
             allowed = Service.resolve_allowed_branches(order.branch_id, order.allowed_branch_ids)
             if allowed and set(order.allowed_branch_ids.ids) != set(allowed.ids):

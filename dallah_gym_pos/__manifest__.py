@@ -17,6 +17,7 @@ Pre-Payment OWL Checkout Modal (Dates, Gate Turnstiles & Coach 1-Hr Slots).
         'security/ir.access.csv',
         'views/pos_config_views.xml',
         'views/pos_order_views.xml',
+        'views/res_partner_views.xml',
         'report/gym_receipt_templates.xml',
     ],
     'assets': {

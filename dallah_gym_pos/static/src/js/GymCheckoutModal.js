@@ -70,6 +70,16 @@ export class GymCheckoutModal extends Component {
         return this.order.getPartner();
     }
 
+    get memberGenderLabel() {
+        if (this.member?.gender === "female") {
+            return _t("Female");
+        }
+        if (this.member?.gender === "male") {
+            return _t("Male");
+        }
+        return "";
+    }
+
     get memberInitials() {
         const name = (this.member?.name || "M").trim();
         return name

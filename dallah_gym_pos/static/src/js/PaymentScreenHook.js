@@ -2,8 +2,8 @@ import { patch } from "@web/core/utils/patch";
 import { PosStore } from "@point_of_sale/app/services/pos_store";
 import { makeAwaitable } from "@point_of_sale/app/utils/make_awaitable_dialog";
 import { AlertDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
-import { _t } from "@web/core/l10n/translation";
 import { GymCheckoutModal } from "./GymCheckoutModal";
+import { getGymGenderError } from "./models";
 
 /**
  * Smart payment interception:
@@ -19,11 +19,9 @@ patch(PosStore.prototype, {
         if (!order.canPay()) {
             return;
         }
-        if (!order.getPartner()) {
-            this.dialog.add(AlertDialog, {
-                title: _t("Member required"),
-                body: _t("Please select the member (customer) before selling a membership or PT package."),
-            });
+        const genderError = getGymGenderError(this, order);
+        if (genderError) {
+            this.dialog.add(AlertDialog, genderError);
             return;
         }
         const payload = await makeAwaitable(this.dialog, GymCheckoutModal, { order });

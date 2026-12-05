@@ -285,6 +285,27 @@ class GymMembershipService(models.AbstractModel):
         defaults = branch.default_allowed_branch_ids.filtered(lambda b: not b.is_ladies_branch) if branch else Branch
         return defaults or branch
 
+    @api.model
+    def assert_member_gender_allowed(self, partner, branch=None, allowed_branches=None):
+        """Require member gender on membership/PT sales and restrict Ladies branches to female members."""
+        partner = partner if isinstance(partner, models.BaseModel) else (
+            self.env['res.partner'].sudo().browse(partner or 0).exists())
+        if not partner:
+            raise ValidationError(self.env._("Please select a member (customer)."))
+        if not partner.gender:
+            raise ValidationError(self.env._(
+                "Please set Gender (Male or Female) on %(member)s before selling a membership or PT package.",
+                member=partner.display_name))
+        branch = branch if isinstance(branch, models.BaseModel) else (
+            self.env['res.branch'].browse(branch or 0).exists())
+        allowed = allowed_branches if isinstance(allowed_branches, models.BaseModel) else (
+            self.env['res.branch'].browse(allowed_branches or []).exists())
+        if (branch and branch.is_ladies_branch) or (allowed and allowed.filtered('is_ladies_branch')):
+            if partner.gender != 'female':
+                raise ValidationError(self.env._(
+                    "Only female members can enroll at a Ladies branch."))
+        return True
+
     # ------------------------------------------------------------------
     # Finalize a sale (Sales Order confirmation or POS payment)
     # ------------------------------------------------------------------
@@ -299,6 +320,7 @@ class GymMembershipService(models.AbstractModel):
         product = product.sudo()
         Membership = self.env['gym.membership'].sudo()
         branch = branch or self.env['res.branch']
+        self.assert_member_gender_allowed(partner, branch, allowed_branches)
         allowed_branches = self.resolve_allowed_branches(branch, allowed_branches)
         coach = coach or self.env['hr.employee']
         start = fields.Date.to_date(start_date) or fields.Date.context_today(self)

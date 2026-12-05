@@ -1,5 +1,5 @@
 from odoo import api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.fields import Domain
 
 
@@ -9,6 +9,9 @@ class ResPartner(models.Model):
     is_gym_member = fields.Boolean(string='Is Gym Member', index=True)
     member_id_code = fields.Char(string='Member Code', index=True, copy=False, readonly=True)
     qid_number = fields.Char(string='QID / National ID', index=True)
+    gender = fields.Selection(
+        [('male', 'Male'), ('female', 'Female')],
+        string='Gender', index=True)
     current_membership_id = fields.Many2one('gym.membership', string='Active Plan', copy=False)
     membership_state = fields.Selection(
         [('none', 'None'), ('active', 'Active'), ('frozen', 'Frozen'),
@@ -31,6 +34,14 @@ class ResPartner(models.Model):
     pt_session_ids = fields.One2many('gym.pt.session', 'partner_id', string='PT Sessions')
 
     _member_id_code_uniq = models.Constraint('unique(member_id_code)', 'Member code must be unique.')
+
+    @api.constrains('gender', 'allowed_branch_ids')
+    def _check_gender_allowed_branches(self):
+        """Ensure Ladies branches cannot be assigned to non-female contacts."""
+        for partner in self:
+            if partner.allowed_branch_ids.filtered('is_ladies_branch') and partner.gender != 'female':
+                raise ValidationError(self.env._(
+                    "Only female members can be granted access to a Ladies branch."))
 
     @api.depends('current_membership_id', 'current_membership_id.state')
     def _compute_membership_state(self):

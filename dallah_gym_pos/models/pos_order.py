@@ -152,10 +152,24 @@ class PosOrder(models.Model):
         if not branch_id and order.get('session_id'):
             branch_id = self.env['pos.session'].browse(order['session_id']).config_id.gym_branch_id.id
         lines = []
+        has_membership = False
+        Product = self.env['product.product']
         for command in data:
             vals = command[2] if isinstance(command, (list, tuple)) and len(command) > 2 else {}
             if (vals.get('qty') or 0) > 0:
                 lines.append(vals)
+                if not has_membership and vals.get('product_id'):
+                    has_membership = bool(Product.browse(vals['product_id']).is_gym_membership)
+        if has_membership:
+            allowed_ids = []
+            for item in (order.get('allowed_branch_ids') or []):
+                if isinstance(item, int):
+                    allowed_ids.append(item)
+                elif isinstance(item, (list, tuple)) and len(item) >= 3 and item[0] == 6:
+                    allowed_ids.extend(item[2] or [])
+                elif isinstance(item, (list, tuple)) and len(item) >= 2 and item[0] == 4:
+                    allowed_ids.append(item[1])
+            Service.assert_member_gender_allowed(order.get('partner_id'), branch_id, allowed_ids)
         Service.check_slots(branch_id, lines)
 
     @api.model

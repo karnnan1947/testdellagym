@@ -2,6 +2,7 @@ import { patch } from "@web/core/utils/patch";
 import OrderPaymentValidation from "@point_of_sale/app/utils/order_payment_validation";
 import { AlertDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { _t } from "@web/core/l10n/translation";
+import { getGymGenderError } from "./models";
 
 /**
  * Re-check the coach slots on the server right before the order is validated.
@@ -14,6 +15,13 @@ patch(OrderPaymentValidation.prototype, {
         const valid = await super.isOrderValid(...arguments);
         if (!valid) {
             return false;
+        }
+        if (this.order.hasMembershipOrPtProduct?.()) {
+            const genderError = getGymGenderError(this.pos, this.order);
+            if (genderError) {
+                this.pos.dialog.add(AlertDialog, genderError);
+                return false;
+            }
         }
         const ptLines = this.order.getGymPtLines ? this.order.getGymPtLines() : [];
         const lines = ptLines

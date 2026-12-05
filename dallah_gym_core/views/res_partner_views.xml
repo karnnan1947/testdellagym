@@ -37,6 +37,9 @@
                            decoration-danger="membership_state in ('expired', 'cancelled')"/>
                 </div>
             </xpath>
+            <xpath expr="//field[@name='function']" position="before">
+                <field name="gender" invisible="is_company" required="is_gym_member and not is_company"/>
+            </xpath>
             <xpath expr="//notebook" position="inside">
                 <page string="Gym Membership &amp; Gate Access" name="gym_membership">
                     <group>

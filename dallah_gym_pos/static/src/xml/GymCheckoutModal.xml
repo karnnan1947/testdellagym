@@ -15,6 +15,8 @@
                 <strong t-out="this.member?.name"/>
                 <span t-if="this.member?.member_id_code" class="o_gym_code_badge ms-2"
                       t-out="'#' + this.member.member_id_code"/>
+                <span t-if="this.memberGenderLabel" class="o_gym_code_badge ms-2"
+                      t-out="this.memberGenderLabel"/>
             </div>
 
             <!-- 1. Validity Dates -->

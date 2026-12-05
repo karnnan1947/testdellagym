@@ -62,4 +62,5 @@ class ResPartner(models.Model):
 
     @api.model
     def _load_pos_data_fields(self, config):
-        return super()._load_pos_data_fields(config) + ['member_id_code', 'is_gym_member', 'qid_number']
+        return super()._load_pos_data_fields(config) + [
+            'member_id_code', 'is_gym_member', 'qid_number', 'gender']

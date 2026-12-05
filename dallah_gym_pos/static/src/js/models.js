@@ -1,7 +1,34 @@
 import { patch } from "@web/core/utils/patch";
 import { PosOrder } from "@point_of_sale/app/models/pos_order";
+import { _t } from "@web/core/l10n/translation";
 
 const { DateTime } = luxon;
+
+/**
+ * Returns { title, body } error if the order's member fails gender validation, else null.
+ */
+export function getGymGenderError(pos, order) {
+    const partner = order?.getPartner?.();
+    if (!partner) {
+        return {
+            title: _t("Member required"),
+            body: _t("Please select the member (customer) before selling a membership or PT package."),
+        };
+    }
+    if (!partner.gender) {
+        return {
+            title: _t("Gender required"),
+            body: _t("Please select Gender (Male or Female) on the customer profile before selling a membership or PT package."),
+        };
+    }
+    if (pos.config.gym_branch_id?.is_ladies_branch && partner.gender !== "female") {
+        return {
+            title: _t("Ladies branch only"),
+            body: _t("Only female members can enroll at a Ladies branch."),
+        };
+    }
+    return null;
+}
 
 /**
  * Same rule as gym.membership._end_date_for(): start + duration - 1 day.
