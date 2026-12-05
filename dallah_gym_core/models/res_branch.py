@@ -1,4 +1,4 @@
-from odoo import fields, models
+from odoo import api, fields, models
 
 
 class ResBranch(models.Model):
@@ -26,6 +26,10 @@ class ResBranch(models.Model):
         help='Stock of this branch. POS shops of the branch must use an operation type of this warehouse.')
     phone = fields.Char(
         string='Branch Phone', help='Printed in the footer of the customer receipt.')
+    allowed_gender = fields.Selection(
+        [('all', 'All Genders'), ('male', 'Men Only'), ('female', 'Ladies Only')],
+        string='Allowed Gender', default='all', required=True,
+        help="Restricts which member gender can enroll at this branch and enter its turnstiles.")
     is_ladies_branch = fields.Boolean(
         string="Ladies' Branch",
         help="Receipts of this branch use the Ladies design: Ladies logo, Ladies terms and the Ladies branch "
@@ -37,6 +41,47 @@ class ResBranch(models.Model):
 
     _code_company_uniq = models.Constraint(
         'unique(code, company_id)', 'The branch code must be unique per company.')
+
+    def _effective_allowed_gender(self):
+        self.ensure_one()
+        if self.allowed_gender and self.allowed_gender != 'all':
+            return self.allowed_gender
+        return 'female' if self.is_ladies_branch else 'all'
+
+    @api.onchange('allowed_gender')
+    def _onchange_allowed_gender(self):
+        for branch in self:
+            branch.is_ladies_branch = branch.allowed_gender == 'female'
+
+    @api.onchange('is_ladies_branch')
+    def _onchange_is_ladies_branch(self):
+        for branch in self:
+            if branch.is_ladies_branch:
+                branch.allowed_gender = 'female'
+            elif branch.allowed_gender == 'female':
+                branch.allowed_gender = 'all'
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if 'allowed_gender' in vals:
+                vals['is_ladies_branch'] = vals['allowed_gender'] == 'female'
+            elif vals.get('is_ladies_branch'):
+                vals['allowed_gender'] = 'female'
+        return super().create(vals_list)
+
+    def write(self, vals):
+        if 'allowed_gender' in vals:
+            vals = dict(vals, is_ladies_branch=(vals['allowed_gender'] == 'female'))
+        elif 'is_ladies_branch' in vals:
+            vals = dict(vals)
+            if vals['is_ladies_branch']:
+                vals['allowed_gender'] = 'female'
+            else:
+                female_branches = self.filtered(lambda b: b.allowed_gender == 'female')
+                if female_branches and len(female_branches) == len(self):
+                    vals['allowed_gender'] = 'all'
+        return super().write(vals)
 
     def _compute_display_name(self):
         for branch in self:

@@ -8,6 +8,7 @@
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="code"/>
+                <field name="allowed_gender" optional="show"/>
                 <field name="analytic_account_id" optional="show"/>
                 <field name="company_id" groups="base.group_multi_company"/>
             </list>
@@ -30,7 +31,8 @@
                             <field name="analytic_account_id"/>
                             <field name="warehouse_id"/>
                             <field name="phone"/>
-                            <field name="is_ladies_branch"/>
+                            <field name="allowed_gender"/>
+                            <field name="is_ladies_branch" readonly="1"/>
                         </group>
                         <group>
                             <field name="company_id" groups="base.group_multi_company"/>

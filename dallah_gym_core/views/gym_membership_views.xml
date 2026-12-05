@@ -29,7 +29,7 @@
                 <header>
                     <button name="action_open_freeze_wizard" type="object" string="❄️ Freeze" class="btn-secondary"
                             groups="dallah_gym_core.group_gym_receptionist"
-                            invisible="state != 'active'"/>
+                            invisible="not can_freeze"/>
                     <button name="action_unfreeze" type="object" string="☀️ Unfreeze" class="btn-primary"
                             groups="dallah_gym_core.group_gym_receptionist"
                             invisible="state != 'frozen'"
@@ -54,10 +54,14 @@
                             <field name="start_date"/>
                             <field name="end_date"/>
                             <field name="days_remaining"/>
+                            <field name="used_freeze_days" invisible="not allow_freeze"/>
+                            <field name="remaining_freeze_days" invisible="not allow_freeze"/>
                             <field name="coach_id" invisible="membership_type == 'gym'"/>
                             <field name="pt_slot_hour" widget="gym_clock_time" invisible="membership_type == 'gym'"/>
                             <field name="membership_type" invisible="1"/>
                             <field name="is_frozen" invisible="1"/>
+                            <field name="allow_freeze" invisible="1"/>
+                            <field name="can_freeze" invisible="1"/>
                         </group>
                     </group>
                     <group>

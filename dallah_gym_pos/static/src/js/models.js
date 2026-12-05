@@ -21,10 +21,23 @@ export function getGymGenderError(pos, order) {
             body: _t("Please select Gender (Male or Female) on the customer profile before selling a membership or PT package."),
         };
     }
-    if (pos.config.gym_branch_id?.is_ladies_branch && partner.gender !== "female") {
+    const counterBranch = pos.config.gym_branch_id;
+    const policy =
+        counterBranch?.allowed_gender && counterBranch.allowed_gender !== "all"
+            ? counterBranch.allowed_gender
+            : counterBranch?.is_ladies_branch
+                ? "female"
+                : "all";
+    if (policy === "female" && partner.gender !== "female") {
         return {
             title: _t("Ladies branch only"),
             body: _t("Only female members can enroll at a Ladies branch."),
+        };
+    }
+    if (policy === "male" && partner.gender !== "male") {
+        return {
+            title: _t("Men's branch only"),
+            body: _t("Only male members can enroll at a Men's branch."),
         };
     }
     return null;

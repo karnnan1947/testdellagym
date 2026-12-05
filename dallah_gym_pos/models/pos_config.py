@@ -30,6 +30,10 @@ class PosConfig(models.Model):
                     vals['default_allowed_branch_ids'] = [(6, 0, allowed.ids)]
                 if 'picking_type_id' not in vals and branch.warehouse_id.pos_type_id:
                     vals['picking_type_id'] = branch.warehouse_id.pos_type_id.id
+                vals.setdefault('module_pos_hr', True)
+                vals.setdefault('restrict_price_control', True)
+                vals.setdefault('manual_discount', True)
+                vals.setdefault('limit_categories', True)
         return super().create(vals_list)
 
     def write(self, vals):

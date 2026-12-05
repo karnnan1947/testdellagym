@@ -22,7 +22,7 @@ Launcher: `odoo20-dallah` (db `dallah_gym`, port 8072, config `odoo_20/odoo20/co
 | 9 | Branch record rules: no user↔branch link | `res.users.gym_branch_ids`; cashier/receptionist see own branches, `group_gym_manager` sees all. |
 | 10 | Member code assignment | Sequence `GYM-<year>-XXXX` assigned when *Is Gym Member* is set. |
 | 11 | One start date in modal vs per-line end dates | One start date for all lines; each line gets its own end date. |
-| 12 | LQ-350 is not an ePOS printer | Receipt goes through the browser print dialog (Windows/CUPS LQ-350 driver). |
+| 12 | Standard A4 PDF receipt printing | Receipt prints the 2-page Men's / Ladies A4 QWeb PDF via `GymA4Receipt.js` (`dallah_gym_pos.report_gym_receipt`) through the browser print dialog; dot-matrix config (`use_dot_matrix_receipt`) was removed. |
 | 13 | "< 200 ms" test | Not measurable in unit tests; backend test checks cafeteria orders create no membership. |
 | 14 | AppKey/AppSecret vs Bearer token | Bearer token only (as design). |
 | 15 | Settings mapping table / "Turnstile Devices" had no field | `res.branch.zkbio_device_ids` + read-only mapping table in Settings with "Edit Branch Mapping" link. |
@@ -47,12 +47,12 @@ Launcher: `odoo20-dallah` (db `dallah_gym`, port 8072, config `odoo_20/odoo20/co
 - POS order lines only sync an explicit field list: `membership_start_date, membership_end_date, coach_id, pt_slot_hour` added to `pos.order.line._load_pos_data_fields`.
 - Cashiers without HR rights read employees through `hr.employee.public`, so `is_coach`, `allowed_branch_ids`, `coach_shift_ids`, `booking_horizon_days` are exposed there.
 - Coach slot conflict checks and membership finalization run with `sudo()`: branch-restricted cashiers must still see a coach's bookings at other branches (no double booking) and a paid sale must always create its membership.
-- Receipt No on the LQ-350 receipt uses the order name, falling back to the POS reference (Odoo 20 format `261-23-000002`), not the `POS/2026/0892` style of the mockup – a custom sequence would be needed for that exact format.
+- Receipt No on the A4 gym receipt uses the order name, falling back to the POS reference (Odoo 20 format `261-23-000002`), not the `POS/2026/0892` style of the mockup – a custom sequence would be needed for that exact format.
 
 ## Tests (all passing: `odoo20-dallah -d dallah_gym -u <modules> --test-tags /dallah_gym_core,/dallah_gym_pos,/dallah_gym_zkbio --stop-after-init`)
 
 - core: end date (5.1), freeze math (5.2), restore cron (5.3), PT conflict (5.4), pro-rata 66.67 (5.5), PT session generation, member code; browser: PT Reception Board, member form.
-- pos: cafeteria bypass, counter defaults in POS payload, multi-terminal slot lock, paid order → membership; browser tour `DallahGymCheckoutTour` (cafeteria skips modal → membership+PT modal → coach/slot → pay → LQ-350 receipt values).
+- pos: cafeteria bypass, counter defaults in POS payload, multi-terminal slot lock, paid order → membership; browser tour `DallahGymCheckoutTour` (cafeteria skips modal → membership+PT modal → coach/slot → pay → A4 receipt values).
 - zkbio: offline queue (5.1), queue recovery (5.2), freeze/refund endpoints, scan importer dedup (5.3); browser: settings page.
 - Browser tests need a Chromium binary named `chromium`/`google-chrome` on PATH (Brave works via symlink).
-- Not covered automatically: live ZKBio hardware UAT and physical LQ-350 print alignment (Tasks 5.4).
+- Not covered automatically: live ZKBio hardware UAT (Tasks 5.4).

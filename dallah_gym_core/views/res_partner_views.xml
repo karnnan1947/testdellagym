@@ -12,7 +12,7 @@
                             invisible="membership_state not in ('active', 'frozen')"/>
                     <button name="action_open_freeze_wizard" type="object" string="❄️ Freeze Membership"
                             groups="dallah_gym_core.group_gym_receptionist"
-                            invisible="membership_state != 'active'"/>
+                            invisible="not can_freeze_membership"/>
                     <button name="action_unfreeze_membership" type="object" string="☀️ Unfreeze Membership"
                             groups="dallah_gym_core.group_gym_receptionist"
                             invisible="membership_state != 'frozen'"
@@ -45,6 +45,7 @@
                     <group>
                         <group>
                             <field name="is_gym_member"/>
+                            <field name="can_freeze_membership" invisible="1"/>
                             <field name="member_id_code" invisible="not is_gym_member"/>
                             <field name="qid_number"/>
                         </group>

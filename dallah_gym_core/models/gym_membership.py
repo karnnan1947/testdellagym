@@ -44,6 +44,13 @@ class GymMembership(models.Model):
     freeze_log_ids = fields.One2many('gym.membership.freeze.log', 'membership_id', string='Freeze History')
     pt_session_ids = fields.One2many('gym.pt.session', 'membership_id', string='PT Sessions')
     days_remaining = fields.Integer(string='Days Left', compute='_compute_days_remaining')
+    allow_freeze = fields.Boolean(related='product_id.allow_freeze', readonly=True)
+    max_freeze_days = fields.Integer(related='product_id.max_freeze_days', readonly=True)
+    used_freeze_days = fields.Integer(
+        string='Used Freeze Days', compute='_compute_freeze_quota', store=True)
+    remaining_freeze_days = fields.Integer(
+        string='Remaining Freeze Days', compute='_compute_freeze_quota', store=True)
+    can_freeze = fields.Boolean(string='Can Freeze', compute='_compute_can_freeze')
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -76,6 +83,18 @@ class GymMembership(models.Model):
         for rec in self:
             rec.days_remaining = max((rec.end_date - today).days, 0) if rec.end_date else 0
 
+    @api.depends('product_id.allow_freeze', 'product_id.max_freeze_days', 'freeze_log_ids.freeze_days')
+    def _compute_freeze_quota(self):
+        for rec in self:
+            used = sum(rec.freeze_log_ids.mapped('freeze_days'))
+            rec.used_freeze_days = used
+            rec.remaining_freeze_days = max(rec.max_freeze_days - used, 0) if rec.allow_freeze else 0
+
+    @api.depends('state', 'allow_freeze', 'remaining_freeze_days')
+    def _compute_can_freeze(self):
+        for rec in self:
+            rec.can_freeze = (rec.state == 'active') and rec.allow_freeze and (rec.remaining_freeze_days > 0)
+
     # ------------------------------------------------------------------
     # Biometric hooks (implemented by dallah_gym_zkbio)
     # ------------------------------------------------------------------
@@ -96,6 +115,15 @@ class GymMembership(models.Model):
     # ------------------------------------------------------------------
     def action_open_freeze_wizard(self):
         self.ensure_one()
+        if self.state != 'active':
+            raise UserError(self.env._("Only active memberships can be frozen."))
+        if not self.allow_freeze:
+            raise UserError(self.env._(
+                "Freezing is not allowed for plan '%s'.", self.product_id.display_name))
+        if self.remaining_freeze_days <= 0:
+            raise UserError(self.env._(
+                "Freeze is locked: all %(max)s allowed freeze day(s) have already been used.",
+                max=self.max_freeze_days))
         return {
             'name': self.env._("Freeze Membership"),
             'type': 'ir.actions.act_window',

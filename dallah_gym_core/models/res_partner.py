@@ -22,6 +22,8 @@ class ResPartner(models.Model):
     membership_end_date = fields.Date(
         string='Expires', related='current_membership_id.end_date', store=True)
     days_remaining = fields.Integer(string='Days Left', compute='_compute_days_remaining')
+    can_freeze_membership = fields.Boolean(
+        string='Can Freeze Active Plan', compute='_compute_can_freeze_membership')
     allowed_branch_ids = fields.Many2many(
         'res.branch', 'res_partner_gym_branch_rel', 'partner_id', 'branch_id',
         string='Allowed Branches')
@@ -37,16 +39,26 @@ class ResPartner(models.Model):
 
     @api.constrains('gender', 'allowed_branch_ids')
     def _check_gender_allowed_branches(self):
-        """Ensure Ladies branches cannot be assigned to non-female contacts."""
+        """Ensure branches only receive contacts matching their allowed gender policy."""
         for partner in self:
-            if partner.allowed_branch_ids.filtered('is_ladies_branch') and partner.gender != 'female':
-                raise ValidationError(self.env._(
-                    "Only female members can be granted access to a Ladies branch."))
+            for branch in partner.allowed_branch_ids:
+                policy = branch._effective_allowed_gender()
+                if policy == 'female' and partner.gender != 'female':
+                    raise ValidationError(self.env._(
+                        "Only female members can be granted access to Ladies branch '%s'.", branch.display_name))
+                if policy == 'male' and partner.gender != 'male':
+                    raise ValidationError(self.env._(
+                        "Only male members can be granted access to Men's branch '%s'.", branch.display_name))
 
     @api.depends('current_membership_id', 'current_membership_id.state')
     def _compute_membership_state(self):
         for partner in self:
             partner.membership_state = partner.current_membership_id.state or 'none'
+
+    @api.depends('current_membership_id', 'current_membership_id.can_freeze')
+    def _compute_can_freeze_membership(self):
+        for partner in self:
+            partner.can_freeze_membership = bool(partner.current_membership_id.can_freeze)
 
     def _gym_remaining_access_memberships(self, exclude=None):
         """Other memberships of the member that still give gate access (active, not excluded)."""
@@ -127,13 +139,9 @@ class ResPartner(models.Model):
 
     def action_open_freeze_wizard(self):
         self.ensure_one()
-        if self.current_membership_id.state != 'active':
+        if not self.current_membership_id:
             raise UserError(self.env._("Only active memberships can be frozen."))
-        return {
-            'type': 'ir.actions.act_window', 'res_model': 'gym.membership.freeze.wizard',
-            'view_mode': 'form', 'target': 'new', 'name': self.env._("Freeze Membership"),
-            'context': {'default_membership_id': self.current_membership_id.id},
-        }
+        return self.current_membership_id.action_open_freeze_wizard()
 
     def action_unfreeze_membership(self):
         self.ensure_one()

@@ -28,9 +28,16 @@
         <field name="inherit_id" ref="point_of_sale.pos_config_view_form"/>
         <field name="arch" type="xml">
             <xpath expr="//div[@id='title']" position="after">
-                <group string="Gym Counter Branch &amp; Gate Access Defaults" name="gym_counter_defaults">
-                    <field name="gym_branch_id"/>
-                    <field name="default_allowed_branch_ids" widget="many2many_checkboxes"/>
+                <group string="Gym Counter Branch, Category &amp; Gate Defaults" name="gym_counter_defaults">
+                    <group>
+                        <field name="gym_branch_id"/>
+                        <field name="limit_categories"/>
+                        <field name="iface_available_categ_ids" widget="many2many_tags"
+                               invisible="not limit_categories"/>
+                    </group>
+                    <group>
+                        <field name="default_allowed_branch_ids" widget="many2many_checkboxes"/>
+                    </group>
                 </group>
             </xpath>
         </field>

@@ -287,7 +287,7 @@ class GymMembershipService(models.AbstractModel):
 
     @api.model
     def assert_member_gender_allowed(self, partner, branch=None, allowed_branches=None):
-        """Require member gender on membership/PT sales and restrict Ladies branches to female members."""
+        """Require member gender on membership/PT sales and enforce branch Allowed Gender policies."""
         partner = partner if isinstance(partner, models.BaseModel) else (
             self.env['res.partner'].sudo().browse(partner or 0).exists())
         if not partner:
@@ -300,10 +300,15 @@ class GymMembershipService(models.AbstractModel):
             self.env['res.branch'].browse(branch or 0).exists())
         allowed = allowed_branches if isinstance(allowed_branches, models.BaseModel) else (
             self.env['res.branch'].browse(allowed_branches or []).exists())
-        if (branch and branch.is_ladies_branch) or (allowed and allowed.filtered('is_ladies_branch')):
-            if partner.gender != 'female':
+        branches_to_check = (branch | allowed) if (branch or allowed) else self.env['res.branch']
+        for b in branches_to_check:
+            policy = b._effective_allowed_gender()
+            if policy == 'female' and partner.gender != 'female':
                 raise ValidationError(self.env._(
                     "Only female members can enroll at a Ladies branch."))
+            if policy == 'male' and partner.gender != 'male':
+                raise ValidationError(self.env._(
+                    "Only male members can enroll at a Men's branch."))
         return True
 
     # ------------------------------------------------------------------
