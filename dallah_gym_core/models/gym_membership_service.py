@@ -215,15 +215,16 @@ class GymMembershipService(models.AbstractModel):
             slots_by_hour = {}
             free_count = 0
             for h in sorted_hours:
+                key = str(int(h)) if float(h).is_integer() else str(h)
                 if h not in allowed:
-                    slots_by_hour[str(h)] = 'off'
+                    slots_by_hour[key] = 'off'
                     continue
                 dates, conflicts = self._slot_conflicts(
                     coach, branch, start, total_sessions, end, h, shift_map, bookings, duration=duration)
                 if not dates or conflicts:
-                    slots_by_hour[str(h)] = 'booked'
+                    slots_by_hour[key] = 'booked'
                 else:
-                    slots_by_hour[str(h)] = 'free'
+                    slots_by_hour[key] = 'free'
                     free_count += 1
             coach_rows.append({
                 'id': coach.id,

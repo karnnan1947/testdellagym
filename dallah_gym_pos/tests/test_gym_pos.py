@@ -116,3 +116,44 @@ class TestGymPosRules(TransactionCase):
         })
         visible_cfgs = self.env['pos.config'].with_user(cashier_user).search([('id', 'in', [cfg_men.id, cfg_ladies.id])])
         self.assertEqual(visible_cfgs, cfg_men)
+
+    def test_04_coach_overview_matrix_hour_keys(self):
+        from datetime import timedelta
+        branch = self.env['res.branch'].create({'name': 'Matrix Branch', 'code': 'MXB', 'allowed_gender': 'male'})
+        coach = self.env['hr.employee'].create({
+            'name': 'Matrix Coach',
+            'is_coach': True,
+            'allowed_branch_ids': [(6, 0, [branch.id])],
+        })
+        for dow in range(7):
+            self.env['hr.employee.coach.shift'].create({
+                'employee_id': coach.id,
+                'branch_id': branch.id,
+                'day_of_week': str(dow),
+                'shift_type': 'morning',
+                'start_hour': 6.0,
+                'end_hour': 10.0,
+            })
+        target_day = fields.Date.context_today(coach) + timedelta(days=1)
+        Service = self.env['gym.membership.service']
+        overview = Service.get_branch_coaches_overview(branch.id, str(target_day), 1, str(target_day), 1.0)
+        row = next((c for c in overview['coaches'] if c['id'] == coach.id), None)
+        self.assertTrue(row)
+        self.assertEqual(row['slots'].get('6'), 'free')
+        self.assertNotIn('6.0', row['slots'])
+        self.assertGreater(row['free_count'], 0)
+
+        member = self.env['res.partner'].create({'name': 'Booked Guy', 'gender': 'male'})
+        self.env['gym.pt.session'].create({
+            'partner_id': member.id,
+            'coach_id': coach.id,
+            'branch_id': branch.id,
+            'session_date': target_day,
+            'start_hour': 6.0,
+            'end_hour': 7.0,
+            'state': 'scheduled',
+        })
+        overview_after = Service.get_branch_coaches_overview(branch.id, str(target_day), 1, str(target_day), 1.0)
+        row_after = next((c for c in overview_after['coaches'] if c['id'] == coach.id), None)
+        self.assertEqual(row_after['slots'].get('6'), 'booked')
+        self.assertEqual(row_after['slots'].get('7'), 'free')
