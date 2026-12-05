@@ -341,7 +341,17 @@ class TestGymFreezeRules(TransactionCase):
                 'freeze_days': 5,
             })
 
-        # Pro-rata refund still computes properly after freezes
+        # Pro-rata refund still computes properly after freezes (both new/onchange preview & stored)
+        wiz_model = self.env['gym.membership.refund.wizard'].with_context(
+            default_membership_id=membership.id, default_amount_paid=membership.amount_paid)
+        preview = wiz_model.onchange({}, [], {
+            'membership_id': {}, 'cancellation_date': {}, 'amount_paid': {},
+            'total_plan_days': {}, 'days_consumed': {}, 'days_unused': {},
+            'daily_rate': {}, 'used_amount': {}, 'calculated_refund_amount': {},
+        })
+        self.assertGreater(preview['value']['total_plan_days'], 0)
+        self.assertGreater(preview['value']['calculated_refund_amount'], 0.0)
+
         refund_wiz = self.env['gym.membership.refund.wizard'].create({
             'membership_id': membership.id,
             'cancellation_date': today,
