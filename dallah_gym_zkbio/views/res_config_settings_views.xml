@@ -11,6 +11,7 @@
                      name="dallah_gym_zkbio" logo="/dallah_gym_core/static/description/icon.png"
                      groups="base.group_system">
                     <field name="zkbio_central_needed" invisible="1"/>
+                    <field name="zkbio_api_needed" invisible="1"/>
                     <field name="zkbio_adms_needed" invisible="1"/>
                     <block title="Turnstile Connection Mode" name="zkbio_mode">
                         <setting id="zkbio_connection_mode" string="Connection Mode"
@@ -46,7 +47,8 @@
                                 <label for="zkbio_skip_ssl_verify" class="o_light_label"/>
                             </div>
                         </setting>
-                        <setting id="zkbio_token" string="API Bearer Token" help="Security AppKey / Bearer token and request timeout.">
+                        <setting id="zkbio_token" string="API Client Secret"
+                                 help="Client Secret of the API client (ZKBio: System > Authority Management > API Authorization), sent as ?access_token=, and request timeout.">
                             <div class="d-flex gap-2 align-items-center">
                                 <field name="zkbio_api_token" password="True"/>
                                 <span>Timeout:</span>
@@ -64,6 +66,25 @@
                         <setting id="zkbio_webhook" string="Webhook Secret Token"
                                  help="Header X-ZKBio-Token expected on /zkbio/webhook/event (real-time scan push).">
                             <field name="zkbio_webhook_secret" password="True"/>
+                        </setting>
+                    </block>
+
+                    <block title="ZKBio Personnel &amp; Photo Sync" name="zkbio_personnel" invisible="not zkbio_api_needed">
+                        <setting id="zkbio_pin_format" string="ZKBio PIN Format"
+                                 help="Personnel ID (pin) of the members on ZKBio. Numeric is recommended for ProFace X [P] terminals.">
+                            <field name="zkbio_pin_format"/>
+                        </setting>
+                        <setting id="zkbio_dept_codes" string="Department Codes"
+                                 help="ZKBio department (deptCode) of the members and of the gate staff created by Odoo.">
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <span>Members:</span>
+                                <field name="zkbio_member_dept_code" class="w-25"/>
+                                <span>Staff:</span>
+                                <field name="zkbio_staff_dept_code" class="w-25"/>
+                            </div>
+                        </setting>
+                        <setting id="zkbio_sync_member_photo" help="When enabled, uploading or updating a clear front-facing photo on a member's Contact card automatically resizes it (max 500px height JPEG) and pushes it to ZKBio CVSecurity (/api/person/updatePersonnelPhoto) as a face-recognition shortcut. Palm and fingerprint still require one-time enrollment on the ProFace X [P] terminal.">
+                            <field name="zkbio_sync_member_photo"/>
                         </setting>
                     </block>
 

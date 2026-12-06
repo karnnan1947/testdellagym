@@ -13,7 +13,9 @@ class ZkbioWebhook(http.Controller):
 
     Header ``X-ZKBio-Token`` must match the Webhook Secret Token set in Settings (central server), or
     the Branch Webhook Secret of a branch that has its own ZKBio server (its scans then default to
-    that branch). Body: a scan object, a list of scans, or {"data": [...]}.
+    that branch). Body: a scan object, a list of scans, {"data": [...]} or {"data": {"rows": [...]}}.
+    Scan fields may use the native ZKBio camelCase names (pin, eventTime, devSn, devAlias, doorName,
+    verifyModeName, eventName / eventNo, id / logId) or the snake_case names (event_time, device_sn, ...).
     """
 
     def _token_branch(self, token):
@@ -39,9 +41,9 @@ class ZkbioWebhook(http.Controller):
             body = json.loads(request.httprequest.get_data(as_text=True) or '{}')
         except ValueError:
             return request.make_json_response({'status': 'error', 'message': 'invalid json'}, status=400)
-        scans = body.get('data', [body]) if isinstance(body, dict) else body
-        if isinstance(scans, dict):
-            scans = [scans]
-        created = request.env['zkbio.api.service'].sudo().import_scans(
-            scans if isinstance(scans, list) else [], branch=branch)
+        service = request.env['zkbio.api.service'].sudo()
+        scans = service._list_items(body)
+        if not scans and isinstance(body, dict):
+            scans = [body['data'] if isinstance(body.get('data'), dict) else body]  # one scan object
+        created = service.import_scans(scans, branch=branch)
         return request.make_json_response({'status': 'ok', 'imported': len(created)})

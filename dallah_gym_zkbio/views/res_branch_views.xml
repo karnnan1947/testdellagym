@@ -102,6 +102,7 @@
             </xpath>
             <xpath expr="//field[@name='zkbio_last_sync']" position="after">
                 <field name="zkbio_targets"/>
+                <field name="zkbio_synced_level_ids"/>
             </xpath>
         </field>
     </record>

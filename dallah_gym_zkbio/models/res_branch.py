@@ -31,7 +31,10 @@ class ResBranch(models.Model):
     zkbio_server_url = fields.Char(
         string='Branch Server URL',
         help='Address of the ZKBio server of this branch: https://branch.ddns.net or 203.0.113.10:8098.')
-    zkbio_api_token = fields.Char(string='Branch API Token', groups='base.group_system')
+    zkbio_api_token = fields.Char(
+        string='Branch API Client Secret', groups='base.group_system',
+        help='Client Secret of the API client of the branch ZKBio server (System > Authority Management > '
+             'API Authorization), sent as ?access_token= on every call.')
     zkbio_skip_ssl_verify = fields.Boolean(
         string='Allow Self-Signed Certificate',
         help='Do not check the HTTPS certificate of the branch server (self-signed certificates).')

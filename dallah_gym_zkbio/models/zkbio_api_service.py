@@ -1,35 +1,63 @@
+import base64
+import hashlib
 import json
 import logging
 import re
 import warnings
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
+from urllib.parse import quote
 
 import pytz
 import requests
 import urllib3
 
 from odoo import api, fields, models
+from odoo.exceptions import UserError
+from odoo.tools import email_normalize
+from odoo.tools.image import image_process
 
 from .zkbio_sync_queue import MAX_RETRIES
 
 _logger = logging.getLogger(__name__)
 
+# ZKBio CVSecurity 6.0.0_R REST API, as published by the live server (/api/api-docs). Every call
+# carries the API Client Secret as ?access_token=<secret>; {pin} is filled from path_args.
 ENDPOINTS = {
-    'ping': ('GET', '/api/v1/system/ping'),
-    'sync': ('POST', '/api/v1/person/sync'),
-    'suspend': ('POST', '/api/v1/person/disable'),
-    'revoke': ('POST', '/api/v1/person/delete_access'),
-    'transactions': ('GET', '/api/v1/acc/transactions/recent'),
-    'access_levels': ('GET', '/api/v1/acc/levels'),
-    'devices': ('GET', '/api/v1/acc/devices'),
+    'ping': ('GET', '/api/v2/accLevel/list'),
+    'access_levels': ('GET', '/api/v2/accLevel/list'),
+    'devices': ('GET', '/api/v2/device/list'),
+    'person_add': ('POST', '/api/person/add'),
+    'person_get': ('GET', '/api/person/get/{pin}'),
+    'person_photo': ('POST', '/api/person/updatePersonnelPhoto'),
+    'level_sync': ('POST', '/api/accLevel/syncPerson'),
+    'level_delete': ('POST', '/api/accLevel/deleteLevel'),
+    'transactions': ('GET', '/api/v2/transaction/list'),
 }
+PAGE_SIZE = 100
+PHOTO_MAX_HEIGHT = 500                      # acc.personPhotoMaxHeight of the ZKBio server
+TX_WATERMARK = 'dallah_gym_zkbio.last_tx_sync_time'
+TX_OVERLAP = timedelta(minutes=2)           # re-read the end of the previous window (late scans)
+TX_FIRST_WINDOW = timedelta(days=1)         # first poll, when no watermark exists yet
+GENDER_CODES = {'male': 'M', 'female': 'F'}
 
 # Field names of the ZKBio list responses, tried in order. If the real server names them differently,
 # only these tuples need to change.
 LEVEL_KEYS = {'id': ('id', 'level_id', 'levelId', 'code'), 'name': ('name', 'level_name', 'levelName')}
 DEVICE_KEYS = {'id': ('id', 'device_id', 'deviceId', 'sn', 'device_sn'),
-               'name': ('alias', 'dev_alias', 'device_name', 'name'),
-               'sn': ('sn', 'device_sn', 'serial_number', 'serialNumber')}
+               'name': ('devAlias', 'alias', 'dev_alias', 'deviceName', 'device_name', 'name'),
+               'sn': ('sn', 'devSn', 'device_sn', 'serial_number', 'serialNumber')}
+# Gate scans: native ZKBio camelCase names first, then the snake_case names of the webhook format.
+SCAN_KEYS = {
+    'id': ('id', 'logId', 'transaction_id'),
+    'time': ('eventTime', 'event_time', 'time'),
+    'device': ('devSn', 'device_sn', 'devAlias', 'device_name', 'dev_alias', 'doorName', 'door_name'),
+    'label': ('doorName', 'door_name', 'devAlias', 'device_name', 'devSn', 'device_sn'),
+    'verify': ('verifyModeName', 'verify_mode', 'verification_mode'),
+    'group': ('access_group', 'acc_group_id'),
+}
+GRANTED_RESULTS = ('granted', 'success', '0', 'normal', 'true', '1', 'access granted')
+DENIED_EVENT_WORDS = ('denied', 'illegal', 'unregistered', 'expired', 'invalid', 'disabled', 'fail',
+                      'anti-passback', 'interval', 'not ')
 
 # Target keys: where a person (member or staff) is pushed.
 CENTRAL = 'central'           # the central ZKBio CVSecurity server
@@ -39,6 +67,27 @@ DEVICE_PREFIX = 'device:'     # device:<zkbio.device id> -> a direct (ADMS) term
 
 def _key_id(key):
     return int(key.split(':', 1)[1])
+
+
+# Per-server values (synced access levels, photo hash) are kept in one comma-separated field: values of
+# the central server as they are ("L1,L2"), values of a branch server prefixed ("branch:3/L5").
+def _entry_target(entry):
+    return entry.partition('/')[0] if entry.startswith(BRANCH_PREFIX) else CENTRAL
+
+
+def _target_values(raw, target_key):
+    values = set()
+    for entry in (raw or '').split(','):
+        entry = entry.strip()
+        if entry and _entry_target(entry) == target_key:
+            values.add(entry.partition('/')[2] if entry.startswith(BRANCH_PREFIX) else entry)
+    return values
+
+
+def _replace_target_values(raw, target_key, values):
+    kept = [e.strip() for e in (raw or '').split(',') if e.strip() and _entry_target(e.strip()) != target_key]
+    prefix = '' if target_key == CENTRAL else f"{target_key}/"
+    return ','.join(kept + [prefix + value for value in sorted(values)]) or False
 
 
 class ZkbioApiService(models.AbstractModel):
@@ -107,40 +156,83 @@ class ZkbioApiService(models.AbstractModel):
     # Low-level HTTP
     # ------------------------------------------------------------------
     @api.model
-    def _request(self, endpoint_key, payload=None, params=None, branch=None):
-        """Return (ok, json_or_error_message). Never raises."""
+    def _redact(self, text, token):
+        """Never store / log the API Client Secret (it travels in the URL of every call)."""
+        text = str(text or '')
+        if token:
+            text = text.replace(quote(token, safe=''), '***').replace(token, '***')
+        return text
+
+    @api.model
+    def _request(self, endpoint_key, payload=None, params=None, branch=None, path_args=None):
+        """Call one ZKBio CVSecurity endpoint. Return (ok, json_body_or_error_message). Never raises.
+
+        The API Client Secret is sent as ?access_token=. ZKBio answers a missing token with a 302 to its
+        login page (an HTML 200 once followed) and a wrong one with an HTML 500 page, so redirects are never
+        followed and only a JSON reply whose "code" is 0 counts as success.
+        """
         cfg = self._server_config(branch)
         if not cfg['base_url']:
             if branch:
                 return False, self.env._("The ZKBio server of %s is not configured.", branch.name)
             return False, self.env._("ZKBio server is not configured.")
+        if not cfg['token']:
+            return False, self.env._("The ZKBio API Client Secret (access token) is not configured.")
         method, path = ENDPOINTS[endpoint_key]
+        if path_args:
+            path = path.format(**{key: quote(str(value), safe='') for key, value in path_args.items()})
+        params = dict(params or {}, access_token=cfg['token'])
         headers = {'Content-Type': 'application/json', 'Accept': 'application/json'}
-        if cfg['token']:
-            headers['Authorization'] = f"Bearer {cfg['token']}"
         try:
             with warnings.catch_warnings():
                 if not cfg['verify']:
                     warnings.simplefilter('ignore', urllib3.exceptions.InsecureRequestWarning)
                 response = requests.request(
-                    method, cfg['base_url'] + path, json=payload, params=params,
-                    headers=headers, timeout=cfg['timeout'], verify=cfg['verify'])
+                    method, cfg['base_url'] + path, json=payload, params=params, headers=headers,
+                    timeout=cfg['timeout'], verify=cfg['verify'], allow_redirects=False)
         except requests.exceptions.RequestException as err:
-            _logger.warning("ZKBio %s call failed (%s): %s", endpoint_key, branch.name if branch else 'central', err)
-            return False, str(err)
+            error = self._redact(err, cfg['token'])
+            _logger.warning("ZKBio %s call failed (%s): %s", endpoint_key, branch.name if branch else 'central', error)
+            return False, error
+        if 300 <= response.status_code < 400:
+            return False, self.env._(
+                "HTTP %s: redirected to the ZKBio login page - the API Client Secret (access token) is "
+                "missing or not valid.", response.status_code)
+        body = None
+        if 'json' in (response.headers.get('Content-Type') or '').lower():
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
         if response.status_code != 200:
-            return False, f"HTTP {response.status_code}: {response.text[:500]}"
-        try:
-            body = response.json()
-        except ValueError:
-            body = {}
-        if isinstance(body, dict) and body.get('code') not in (None, 0, '0', 200, '200'):
-            return False, body.get('message') or json.dumps(body)[:500]
+            detail = body.get('message') if isinstance(body, dict) and body.get('message') else self.env._(
+                "non-JSON reply - check the API Client Secret (access token)")
+            return False, f"HTTP {response.status_code}: {self._redact(detail, cfg['token'])[:500]}"
+        if not isinstance(body, dict):
+            return False, self.env._(
+                "ZKBio did not answer with JSON (login page?): check the server URL and the API Client Secret.")
+        if body.get('code') != 0:
+            return False, self._redact(body.get('message') or json.dumps(body, default=str), cfg['token'])[:500]
         return True, body
 
     @api.model
+    def _request_all_pages(self, endpoint_key, params=None, branch=None, page_size=PAGE_SIZE, max_pages=1000):
+        """GET every page (pageNo / pageSize) of a ZKBio list endpoint. Return (ok, items or error)."""
+        items = []
+        for page in range(1, max_pages + 1):
+            ok, body = self._request(endpoint_key, params=dict(params or {}, pageNo=page, pageSize=page_size),
+                                     branch=branch)
+            if not ok:
+                return False, body
+            batch = self._list_items(body)
+            items += batch
+            if len(batch) < page_size:
+                break
+        return True, items
+
+    @api.model
     def ping(self, branch=None):
-        ok, result = self._request('ping', branch=branch)
+        ok, result = self._request('ping', params={'pageNo': 1, 'pageSize': 1}, branch=branch)
         if branch:
             branch.sudo().write({'zkbio_last_ping': fields.Datetime.now(), 'zkbio_last_ping_ok': ok})
         else:
@@ -179,11 +271,25 @@ class ZkbioApiService(models.AbstractModel):
         return person._name == 'hr.employee'
 
     @api.model
+    def _icp(self):
+        return self.env['ir.config_parameter'].sudo()
+
+    @api.model
     def _api_pin(self, person):
-        """Person ID on a ZKBio server."""
+        """Person PIN on a ZKBio server (Settings > ZKBio PIN Format; staff: their turnstile user ID).
+
+        numeric (default): GYM-2026-0001 -> 20260001, the same ID as on direct terminals.
+        alphanumeric: GYM20260001. member_code: GYM-2026-0001 as is.
+        """
         if self._is_staff(person):
             return person._zkbio_device_pin()
-        return person.member_id_code or str(person.id)
+        code = person.member_id_code or ''
+        pin_format = self._icp().get_str('dallah_gym_zkbio.pin_format') or 'numeric'
+        if code and pin_format == 'member_code':
+            return code
+        if code and pin_format == 'alphanumeric':
+            return re.sub(r'[^0-9A-Za-z]', '', code)
+        return person._zkbio_device_pin()
 
     @api.model
     def _device_pin(self, person):
@@ -191,12 +297,50 @@ class ZkbioApiService(models.AbstractModel):
         return person._zkbio_device_pin()
 
     @api.model
+    def _dept_code(self, person):
+        key = 'staff_dept_code' if self._is_staff(person) else 'member_dept_code'
+        return (self._icp().get_str(f'dallah_gym_zkbio.{key}') or '1').strip() or '1'
+
+    @api.model
+    def _gate_memberships(self, person):
+        """Active plans of a member: each of them opens the gate."""
+        return person.sudo().gym_membership_ids.filtered(lambda m: m.state == 'active')
+
+    @api.model
     def _person_branches(self, person):
         person = person.sudo()
         if self._is_staff(person):
             return person.allowed_branch_ids if (person.zkbio_gate_access and person.active) \
                 else self.env['res.branch']
-        return person.allowed_branch_ids or person.current_membership_id.allowed_branch_ids
+        branches = person.allowed_branch_ids or person.current_membership_id.allowed_branch_ids
+        # Multi-plan safety: a PT / class sale or an early renewal sets the member's branches to the
+        # new plan's; the other active plans keep their branches open. Ladies isolation: a branch coming
+        # from another plan is kept only when its gender policy admits the member.
+        others = self._gate_memberships(person).allowed_branch_ids.filtered(
+            lambda b: b._effective_allowed_gender() in ('all', person.gender))
+        return branches | others
+
+    @api.model
+    def _validity_window(self, person):
+        """(start, end) dates of the gate for a member, across their active plans.
+
+        The window starts with the earliest active plan not ended yet and runs through every plan that
+        follows it without a gap, so an early (future-dated) renewal never locks the member out before
+        the running plan ends. Without an active plan: the dates of the current plan (e.g. frozen).
+        """
+        person = person.sudo()
+        current = person.current_membership_id
+        today = fields.Date.context_today(self)
+        plans = self._gate_memberships(person).filtered(
+            lambda m: m.start_date and (not m.end_date or m.end_date >= today)).sorted('start_date')
+        if not plans:
+            return current.start_date, current.end_date
+        start, end = plans[0].start_date, plans[0].end_date
+        for plan in plans[1:]:
+            if not end or plan.start_date > end + timedelta(days=1):
+                break
+            end = max(end, plan.end_date) if plan.end_date else False
+        return start, end
 
     @api.model
     def _person_enabled(self, person):
@@ -212,13 +356,38 @@ class ZkbioApiService(models.AbstractModel):
             return False
         if self._is_staff(person):
             return True
-        membership = person.sudo().current_membership_id
+        start, end = self._validity_window(person)
         today = fields.Date.context_today(self)
-        if membership.start_date and membership.start_date > today:
+        if start and start > today:
             return False
-        if membership.end_date and membership.end_date < today:
+        if end and end < today:
             return False
         return True
+
+    # ------------------------------------------------------------------
+    # Member photo -> ZKBio face (optional shortcut)
+    # ------------------------------------------------------------------
+    @api.model
+    def _photo_sync_enabled(self):
+        return self._icp().get_bool('dallah_gym_zkbio.sync_member_photo')
+
+    @api.model
+    def _photo_bytes(self, person):
+        """Raw image bytes of the contact / employee photo (image fields hold a BinaryValue in Odoo 20)."""
+        image = person.sudo().image_1920
+        return bytes(image) if image else b''
+
+    @api.model
+    def _photo_hash(self, person):
+        """SHA-256 of the contact / employee photo (False without photo)."""
+        data = self._photo_bytes(person)
+        return hashlib.sha256(data).hexdigest() if data else False
+
+    @api.model
+    def _photo_jpeg(self, person):
+        """The photo as base64 JPEG, at most PHOTO_MAX_HEIGHT px high (ZKBio acc.personPhotoMaxHeight)."""
+        jpeg = image_process(self._photo_bytes(person), size=(0, PHOTO_MAX_HEIGHT), output_format='JPEG', quality=90)
+        return base64.b64encode(jpeg).decode()
 
     @api.model
     def _desired_targets(self, person):
@@ -256,9 +425,24 @@ class ZkbioApiService(models.AbstractModel):
             person.sudo().with_context(zkbio_skip_sync=True).write({'zkbio_targets': value})
 
     @api.model
+    def _update_targets(self, person, add=(), discard=()):
+        self._set_targets(person, (self._current_targets(person) | set(add)) - set(discard))
+
+    @api.model
     def _mark_unsynced(self, person):
         if not self._is_staff(person) and person.zkbio_synced:
             person.sudo().write({'zkbio_synced': False})
+
+    @api.model
+    def _target_levels(self, person, target_key):
+        """ZKBio access level IDs the person must hold on one server (from their permitted branches)."""
+        branches = self._desired_targets(person).get(target_key, self.env['res.branch'])
+        return {code for code in (b._zkbio_group_code() for b in branches) if code}
+
+    @api.model
+    def _synced_levels(self, person, target_key):
+        """ZKBio access level IDs that server confirmed for the person (last successful call)."""
+        return _target_values(person.sudo().zkbio_synced_level_ids, target_key)
 
     # ------------------------------------------------------------------
     # Payloads (ZKBio servers)
@@ -268,44 +452,67 @@ class ZkbioApiService(models.AbstractModel):
         return pytz.timezone(self.env.user.tz or 'Asia/Qatar')
 
     @api.model
-    def _person_payload(self, person, enabled=True, branches=None):
-        if branches is None:
-            branches = self._person_branches(person)
-        groups = [c for c in (b._zkbio_group_code() for b in branches) if c]
-        if self._is_staff(person):
-            return {
-                'pin': self._api_pin(person),
-                'name': person.name,
-                'national_id': '',
-                'card_number': '',
-                'start_time': False,  # staff: no expiry
-                'end_time': False,
-                'access_groups': groups,
-                'enabled': bool(enabled),
-            }
-        membership = person.current_membership_id
-        tz = self._tz()
+    def _person_payload(self, person, levels=(), disabled=False):
+        """Body of POST /api/person/add (PersApiPersonItem).
 
-        def fmt(day, t):
-            return tz.localize(datetime.combine(day, t)).strftime('%Y-%m-%d %H:%M:%S') if day else False
-
-        return {
-            'pin': self._api_pin(person),
-            'name': person.name,
-            'national_id': person.qid_number or '',
-            'card_number': person.zkbio_card_number or person.qid_number or '',
-            'start_time': fmt(membership.start_date, time.min),
-            'end_time': fmt(membership.end_date, time(23, 59, 59)),
-            'access_groups': groups,
-            'enabled': bool(enabled),
+        person/add creates the person or updates it in place (same pin), so the face / palm templates
+        enrolled on the terminals are kept. isDisabled blocks the gate without deleting anything.
+        """
+        person = person.sudo()
+        pin = self._api_pin(person)
+        first, _sep, last = (person.name or '').strip().partition(' ')
+        payload = {
+            'pin': pin,
+            'name': first or pin,
+            'lastName': last.strip(),
+            'deptCode': self._dept_code(person),
+            'accLevelIds': ','.join(sorted(levels)),
+            'isDisabled': bool(disabled),
         }
+        if self._is_staff(person):
+            gender, phone, email = person.sex, person.mobile_phone, person.work_email  # staff: no expiry
+            card = re.sub(r'\D', '', person.barcode or '')  # digits only (pers.cardSupportLetter=false)
+            if card:
+                payload['cardNo'] = card
+        else:
+            gender, phone, email = person.gender, person.phone, person.email
+            card = re.sub(r'\D', '', person.zkbio_card_number or person.qid_number or '')  # digits only
+            qid = (person.qid_number or '').strip()
+            start, end = self._validity_window(person)
+            tz = self._tz()
+
+            def fmt(day, t):
+                return tz.localize(datetime.combine(day, t)).strftime('%Y-%m-%d %H:%M:%S') if day else ''
+
+            payload.update({
+                'cardNo': card,
+                'certType': '2' if qid else '',
+                'certNumber': qid,
+                'accStartTime': fmt(start, time.min),
+                'accEndTime': fmt(end, time(23, 59, 59)),
+            })
+        payload.update({
+            'gender': GENDER_CODES.get(gender, ''),
+            'mobilePhone': (phone or '').strip(),
+            'email': email_normalize(email or '') or '',
+        })
+        return {key: value for key, value in payload.items() if value != '' or key == 'isDisabled'}
+
+    @api.model
+    def _person_inactive_revoked(self, person):
+        """True when the person must hold no door any more: a cancelled / expired member or one without a
+        plan, a staff member without gate access. A frozen member keeps their levels (instant unfreeze)."""
+        return not self._person_enabled(person) and (self._is_staff(person) or person.membership_state != 'frozen')
 
     @api.model
     def _build_payload(self, action_type, person, target_key=CENTRAL):
-        if action_type != 'sync':
-            return {'pin': self._api_pin(person)}
-        branches = self._desired_targets(person).get(target_key, self.env['res.branch'])
-        return self._person_payload(person, enabled=self._person_enabled(person), branches=branches)
+        """person/add body of a sync / suspend / revoke (also stored on the retry queue item)."""
+        if action_type == 'sync' and not self._person_inactive_revoked(person):
+            return self._person_payload(person, self._target_levels(person, target_key),
+                                        disabled=not self._person_enabled(person))
+        if action_type == 'suspend':
+            return self._person_payload(person, self._synced_levels(person, target_key), disabled=True)
+        return self._person_payload(person, disabled=True)
 
     # ------------------------------------------------------------------
     # Business calls
@@ -333,23 +540,25 @@ class ZkbioApiService(models.AbstractModel):
 
         Device = self.env['zkbio.device'].sudo()
         adms_enabled = self._adms_enabled(person)
-        new_targets = set(current)
+        adms_added, adms_removed = set(), set()
         ok_all, error, queued, api_calls = True, False, False, 0
         for key, act in plan:
             if key.startswith(DEVICE_PREFIX):
                 device = Device.browse(_key_id(key)).exists()
                 keep = act == 'sync' and adms_enabled
                 if not device or device.source != 'adms' or not device.active or device.state == 'draft':
-                    new_targets.discard(key)
+                    adms_removed.add(key)
                 elif keep:
                     self._adms_push(device, person, upsert=True, with_templates=key not in current)
-                    new_targets.add(key)
+                    adms_added.add(key)
                 else:
                     if key in current:  # nothing to delete on a terminal that never got the person
                         self._adms_push(device, person, upsert=False)
-                    new_targets.discard(key)
+                    adms_removed.add(key)
                 continue
             api_calls += 1
+            # ZKBio servers: _call_target records the person's targets / levels / photo only once the
+            # server confirmed the call, never when the call is merely queued.
             if enqueue and self._push_mode() == 'queue':
                 # Never make the cashier wait for the turnstile server: write the queue item now and let a
                 # background job send it right after this transaction commits.
@@ -361,11 +570,8 @@ class ZkbioApiService(models.AbstractModel):
                     ok_all, error = False, result
                     if enqueue:
                         self._queue_call(act, person, key, result)
-            if act == 'revoke':
-                new_targets.discard(key)
-            else:
-                new_targets.add(key)
-        self._set_targets(person, new_targets)
+        if adms_added or adms_removed:
+            self._update_targets(person, add=adms_added, discard=adms_removed)
 
         if queued:
             self._mark_unsynced(person)
@@ -382,7 +588,19 @@ class ZkbioApiService(models.AbstractModel):
 
     @api.model
     def _call_target(self, action_type, person, target_key, queue_item=None):
-        """Call one ZKBio server (central or a branch server) for one person. Returns (ok, error)."""
+        """Apply a sync / suspend / revoke of one person on one ZKBio server (central or a branch server).
+
+        sync:    person/add (details, validity dates, isDisabled) -> accLevel/syncPerson (permitted
+                 levels) -> accLevel/deleteLevel (levels no longer permitted) -> person/updatePersonnelPhoto
+                 (photo shortcut on, photo changed).
+        suspend: person/add with isDisabled (freeze).
+        revoke:  accLevel/deleteLevel (every synced level) -> person/add with isDisabled (refund / cancel).
+                 A sync still queued when the member was cancelled / expired (or the employee lost gate
+                 access) is applied as a revoke.
+        The person is never deleted from ZKBio, so their face / palm templates survive a freeze, an
+        expiry or a refund. Targets, levels, photo hash and sync flags are written only after ZKBio
+        confirmed the calls. Returns (ok, error).
+        """
         person = person.sudo()
         target_key = target_key or CENTRAL
         branch = None
@@ -390,20 +608,54 @@ class ZkbioApiService(models.AbstractModel):
             branch = self.env['res.branch'].sudo().browse(_key_id(target_key)).exists()
             if not branch:
                 return True, False  # the branch was deleted: nothing left to update
-        payload = self._build_payload(action_type, person, target_key)
-        ok, result = self._request(action_type, payload=payload, branch=branch)
-        if not ok:
-            self._mark_unsynced(person)
-            return False, result
-        vals = {'zkbio_last_sync': fields.Datetime.now()}
+        current = self._current_targets(person)
+        if action_type != 'sync' and target_key not in current:
+            return True, False  # the person was never sent to this server: nothing to disable there
+        pin = self._api_pin(person)
+        synced = self._synced_levels(person, target_key)
+        person_body = self._build_payload(action_type, person, target_key)
+        revoked = action_type == 'sync' and self._person_inactive_revoked(person)
+        if action_type == 'sync' and not revoked:
+            levels = self._target_levels(person, target_key)
+            steps = [('person_add', person_body, None)]
+            if levels:
+                steps.append(('level_sync', None, {'pin': pin, 'levelIds': ','.join(sorted(levels))}))
+            if synced - levels:
+                steps.append(('level_delete', None, {'pin': pin, 'levelIds': ','.join(sorted(synced - levels))}))
+        elif action_type == 'suspend':
+            levels = synced
+            steps = [('person_add', person_body, None)]
+        else:  # revoke, or a stale sync of a person who lost every door
+            levels = set()
+            steps = [('level_delete', None, {'pin': pin, 'levelIds': ','.join(sorted(synced))})] if synced else []
+            steps.append(('person_add', person_body, None))
+        synced_ok = action_type == 'sync' and not revoked
+        added = None
+        for endpoint, payload, params in steps:
+            ok, result = self._request(endpoint, payload=payload, params=params, branch=branch)
+            if not ok:
+                self._mark_unsynced(person)
+                return False, result
+            if endpoint == 'person_add':
+                added = result
+
+        targets = current - {target_key} if (action_type == 'revoke' or revoked) else current | {target_key}
+        vals = {
+            'zkbio_last_sync': fields.Datetime.now(),
+            'zkbio_targets': ','.join(sorted(targets)) or 'none',
+            'zkbio_synced_level_ids': _replace_target_values(person.zkbio_synced_level_ids, target_key, levels),
+        }
         if not self._is_staff(person):
-            vals['zkbio_synced'] = action_type == 'sync'
-            if target_key == CENTRAL and action_type == 'sync' and isinstance(result, dict):
-                data = result.get('data')
-                person_id = data.get('id') if isinstance(data, dict) else None
-                if person_id:
-                    vals['zkbio_person_id'] = str(person_id)
+            vals['zkbio_synced'] = synced_ok
+            if target_key == CENTRAL and synced_ok:
+                vals['zkbio_person_id'] = self._zkbio_person_ref(person, pin, added)
         person.with_context(zkbio_skip_sync=True).write(vals)
+
+        if synced_ok and self._photo_sync_enabled():
+            ok, error = self._push_photo(person, target_key, pin, branch)
+            if not ok:
+                return False, error  # gate access is synced; the photo is retried from the queue
+
         # A successful call supersedes the older queued items of the person on the same server
         person_field = 'employee_id' if self._is_staff(person) else 'partner_id'
         keys = [target_key, False] if target_key == CENTRAL else [target_key]
@@ -415,10 +667,54 @@ class ZkbioApiService(models.AbstractModel):
         return True, False
 
     @api.model
+    def _zkbio_person_ref(self, person, pin, added_body):
+        """ZKBio identifier of a member: the id returned by person/add, else the one read back once with
+        person/get/{pin}, else the PIN (every ZKBio API call addresses the person by PIN)."""
+        def data_id(body):
+            data = body.get('data') if isinstance(body, dict) else None
+            return str(data.get('id') or data.get('personId') or '') if isinstance(data, dict) else ''
+
+        ref = data_id(added_body)
+        if not ref and not person.zkbio_person_id:
+            ok, body = self._request('person_get', path_args={'pin': pin})
+            ref = data_id(body) if ok else ''
+        return ref or person.zkbio_person_id or pin
+
+    @api.model
+    def _push_photo(self, person, target_key, pin, branch=None):
+        """Face shortcut: send the photo with person/updatePersonnelPhoto when it changed since the last
+        upload accepted by this server. The SHA-256 kept in zkbio_photo_hash avoids re-sending it on
+        every branch / freeze change (and overwriting a face enrolled on the terminal)."""
+        photo_hash = self._photo_hash(person)
+        if not photo_hash or photo_hash in _target_values(person.zkbio_photo_hash, target_key):
+            return True, False
+        try:
+            photo = self._photo_jpeg(person)
+        except (UserError, ValueError, OSError) as err:
+            return False, self.env._("The photo of %(name)s could not be converted to JPEG: %(error)s",
+                                     name=person.name, error=err)
+        ok, result = self._request('person_photo', payload={'pin': pin, 'personPhoto': photo}, branch=branch)
+        if not ok:
+            return False, self.env._("Photo not accepted by ZKBio: %s", result)
+        person.with_context(zkbio_skip_sync=True).write({
+            'zkbio_photo_hash': _replace_target_values(person.zkbio_photo_hash, target_key, {photo_hash})})
+        return True, False
+
+    @api.model
     def _queue_call(self, action_type, person, target_key=CENTRAL, message=False, payload=None):
         if payload is None:
             payload = self._build_payload(action_type, person, target_key)
-        return self.env['zkbio.sync.queue'].sudo().create({
+        Queue = self.env['zkbio.sync.queue'].sudo()
+        person_field = 'employee_id' if self._is_staff(person) else 'partner_id'
+        # Auto-sync on save can fire several times in one transaction: when the latest open item of the
+        # person on this server is the same action still waiting, refresh it instead of adding another.
+        last = Queue.search([(person_field, '=', person.id), ('target_key', '=', target_key),
+                             ('state', '!=', 'done')], order='id desc', limit=1)
+        if last and last.state == 'pending' and last.action_type == action_type:
+            last.write({'payload_json': json.dumps(payload, default=str), 'error_message': message,
+                        'last_attempt': fields.Datetime.now()})
+            return last
+        return Queue.create({
             'partner_id': person.id if not self._is_staff(person) else False,
             'employee_id': person.id if self._is_staff(person) else False,
             'target_key': target_key,
@@ -603,15 +899,50 @@ class ZkbioApiService(models.AbstractModel):
         return False
 
     @api.model
+    def _scan_value(self, scan, keys):
+        """First non-empty value of a scan among `keys` (camelCase ZKBio names or snake_case names)."""
+        for key in keys:
+            if scan.get(key) not in (None, ''):
+                return scan[key]
+        return None
+
+    @api.model
     def _match_branch(self, scan, branches):
-        device = str(scan.get('device_name') or scan.get('dev_alias') or scan.get('device_sn') or '').lower()
-        group = scan.get('access_group') or scan.get('acc_group_id')
+        devices = {str(scan[key]).strip().lower() for key in SCAN_KEYS['device'] if scan.get(key) not in (None, '')}
+        group = self._scan_value(scan, SCAN_KEYS['group'])
         for branch in branches:
-            if device and device in branch._zkbio_device_list():
+            if devices & set(branch._zkbio_device_list()):
                 return branch
             if group and branch._zkbio_group_code() == str(group):
                 return branch
         return self.env['res.branch']
+
+    @api.model
+    def _scan_granted(self, scan):
+        """eventNo (ZKBio: 0-19 are the normal 'door opened' events, 20+ exceptions and alarms), else
+        eventName, else the result / event_type of the webhook format."""
+        event_no = self._scan_value(scan, ('eventNo', 'event_no'))
+        if event_no is not None and str(event_no).strip().isdigit():
+            return int(event_no) < 20
+        event_name = self._scan_value(scan, ('eventName', 'event_name'))
+        if event_name is not None:
+            text = str(event_name).lower()
+            return not any(word in text for word in DENIED_EVENT_WORDS)
+        result = str(self._scan_value(scan, ('result', 'event_type')) or 'granted').lower()
+        return result in GRANTED_RESULTS
+
+    @api.model
+    def _scan_person(self, pin):
+        """(member, staff) of a turnstile PIN: member code, terminal user ID, ZKBio person ID, staff PIN."""
+        Partner = self.env['res.partner'].sudo()
+        Employee = self.env['hr.employee'].sudo()
+        domain = ['|', '|', ('member_id_code', '=', pin), ('zkbio_device_pin', '=', pin), ('zkbio_person_id', '=', pin)]
+        digits = re.sub(r'\D', '', pin)
+        if digits and digits != pin:  # alphanumeric PIN format (GYM20260001)
+            domain = ['|'] + domain + [('zkbio_device_pin', '=', digits)]
+        partner = Partner.search(domain, limit=1)
+        employee = Employee.browse() if partner else Employee.search([('zkbio_pin', '=', pin)], limit=1)
+        return partner, employee
 
     @api.model
     def import_scans(self, scans, branch=None):
@@ -621,28 +952,25 @@ class ZkbioApiService(models.AbstractModel):
         they never collide with the central server's ids, and unmatched scans default to that branch).
         """
         Checkin = self.env['gym.member.checkin'].sudo()
-        Partner = self.env['res.partner'].sudo()
-        Employee = self.env['hr.employee'].sudo()
         branches = branch.sudo() if branch else self.env['res.branch'].sudo().search([])
         created = Checkin.browse()
         seen = set()
         for scan in scans or []:
             if not isinstance(scan, dict):
                 continue
-            ext_id = str(scan.get('id') or scan.get('transaction_id') or '')
+            ext_id = str(self._scan_value(scan, SCAN_KEYS['id']) or '')
             if ext_id and branch:
                 ext_id = f"B{branch.id}-{ext_id}"
             pin = scan.get('pin')
-            when = self._parse_scan_time(scan.get('event_time') or scan.get('time'))
-            if not pin or not when:
+            when = self._parse_scan_time(self._scan_value(scan, SCAN_KEYS['time']))
+            if pin in (None, '') or not when:
                 continue
-            pin = str(pin)
+            pin = str(pin).strip()
             key = ext_id or f"{pin}|{when}"
             if key in seen:
                 continue
             seen.add(key)
-            partner = Partner.search([('member_id_code', '=', pin)], limit=1)
-            employee = Employee.browse() if partner else Employee.search([('zkbio_pin', '=', pin)], limit=1)
+            partner, employee = self._scan_person(pin)
             if ext_id and Checkin.search_count([('external_id', '=', ext_id)], limit=1):
                 continue
             if not ext_id:
@@ -654,44 +982,56 @@ class ZkbioApiService(models.AbstractModel):
                     who = [('partner_id', '=', False), ('employee_id', '=', False)]
                 if Checkin.search_count(who + [('checkin_time', '=', when)], limit=1):
                     continue
-            result = str(scan.get('result') or scan.get('event_type') or 'granted').lower()
-            granted = result in ('granted', 'success', '0', 'normal', 'true', '1', 'access granted')
+            label = self._scan_value(scan, SCAN_KEYS['label'])
+            verify = self._scan_value(scan, SCAN_KEYS['verify'])
             created |= Checkin.create({
                 'partner_id': partner.id or False,
                 'employee_id': employee.id or False,
                 'device_pin': pin,
                 'checkin_time': when,
                 'branch_id': (self._match_branch(scan, branches) or branch or self.env['res.branch']).id or False,
-                'device_identifier': scan.get('door_name') or scan.get('device_name') or scan.get('device_sn'),
-                'verification_mode': scan.get('verify_mode') or scan.get('verification_mode'),
-                'access_result': 'granted' if granted else 'denied',
+                'device_identifier': str(label) if label is not None else False,
+                'verification_mode': str(verify) if verify is not None else False,
+                'access_result': 'granted' if self._scan_granted(scan) else 'denied',
                 'external_id': ext_id or False,
             })
         return created
 
     @api.model
-    def _scan_list(self, body):
-        scans = body.get('data', body) if isinstance(body, dict) else body
-        if isinstance(scans, dict):
-            scans = scans.get('items') or scans.get('records') or []
-        return scans if isinstance(scans, list) else []
+    def _fetch_transactions(self, branch=None):
+        """GET /api/v2/transaction/list (all pages) since the last poll of this server.
+
+        Backup of the real-time webhook: the window starts at the watermark of the previous successful
+        poll minus a 2-minute overlap (scans already imported are skipped on their transaction id), and the
+        watermark only moves once every page was read.
+        """
+        icp = self._icp()
+        key = TX_WATERMARK + (f'.branch_{branch.id}' if branch else '')
+        now = fields.Datetime.now().replace(microsecond=0)
+        last = fields.Datetime.to_datetime(icp.get_str(key) or False)
+        start = last - TX_OVERLAP if last else now - TX_FIRST_WINDOW
+        tz = self._tz()
+
+        def local(value):
+            return pytz.utc.localize(value).astimezone(tz).strftime('%Y-%m-%d %H:%M:%S')
+
+        ok, items = self._request_all_pages(
+            'transactions', params={'startDate': local(start), 'endDate': local(now)}, branch=branch)
+        if not ok:
+            _logger.info("ZKBio transactions not fetched (%s): %s", branch.name if branch else 'central', items)
+            return self.env['gym.member.checkin']
+        created = self.import_scans(items, branch=branch)
+        icp.set_str(key, fields.Datetime.to_string(now))
+        return created
 
     @api.model
     def fetch_realtime_gate_transactions(self):
-        """GET /api/v1/acc/transactions/recent of the central server and of every branch server."""
+        """Poll the gate scans of the central server and of every branch server."""
         created = self.env['gym.member.checkin']
         if self._central_in_use():
-            ok, body = self._request('transactions')
-            if ok:
-                created |= self.import_scans(self._scan_list(body))
-            else:
-                _logger.info("ZKBio transactions not fetched (central): %s", body)
+            created |= self._fetch_transactions()
         for branch in self._branches_by_mode('zkbio_branch_api').filtered('zkbio_server_url'):
-            ok, body = self._request('transactions', branch=branch)
-            if ok:
-                created |= self.import_scans(self._scan_list(body), branch=branch)
-            else:
-                _logger.info("ZKBio transactions not fetched (%s): %s", branch.name, body)
+            created |= self._fetch_transactions(branch=branch)
         return created
 
     # ------------------------------------------------------------------
@@ -699,9 +1039,11 @@ class ZkbioApiService(models.AbstractModel):
     # ------------------------------------------------------------------
     @api.model
     def _list_items(self, body):
+        """Rows of a ZKBio list reply: {"data": [...]} or {"data": {"rows" / "items" / ...: [...]}}."""
         data = body.get('data', body) if isinstance(body, dict) else body
         if isinstance(data, dict):
-            data = data.get('items') or data.get('records') or data.get('list') or []
+            data = next((data[key] for key in ('items', 'records', 'list', 'rows', 'data')
+                         if isinstance(data.get(key), list)), [])
         return [i for i in data if isinstance(i, dict)] if isinstance(data, list) else []
 
     @api.model
@@ -737,17 +1079,19 @@ class ZkbioApiService(models.AbstractModel):
 
     @api.model
     def sync_access_groups_and_devices(self, branch=None):
-        """Fetch access groups and devices from ZKBio. Returns (ok, message). Never raises."""
-        ok_l, body_l = self._request('access_levels', branch=branch)
-        ok_d, body_d = self._request('devices', branch=branch)
-        if not (ok_l and ok_d):
-            return False, self.env._("Could not fetch from ZKBio: %s", body_l if not ok_l else body_d)
+        """Fetch access levels and devices (every page) from ZKBio. Returns (ok, message). Never raises."""
+        ok_l, levels = self._request_all_pages('access_levels', branch=branch)
+        if not ok_l:
+            return False, self.env._("Could not fetch from ZKBio: %s", levels)
+        ok_d, device_items = self._request_all_pages('devices', branch=branch)
+        if not ok_d:
+            return False, self.env._("Could not fetch from ZKBio: %s", device_items)
         groups, devices = {}, {}
-        for item in self._list_items(body_l):
+        for item in levels:
             zid = self._pick(item, LEVEL_KEYS['id'])
             if zid:
                 groups[zid] = {'name': self._pick(item, LEVEL_KEYS['name']) or zid}
-        for item in self._list_items(body_d):
+        for item in device_items:
             zid = self._pick(item, DEVICE_KEYS['id'])
             if zid:
                 devices[zid] = {'name': self._pick(item, DEVICE_KEYS['name']) or zid,

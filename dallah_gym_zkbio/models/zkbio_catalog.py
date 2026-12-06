@@ -112,8 +112,9 @@ class ZkbioDevice(models.Model):
     pending_command_count = fields.Integer(compute='_compute_command_counts', string='Pending Commands')
     error_command_count = fields.Integer(compute='_compute_command_counts', string='Failed Commands')
 
-    _zkbio_id_uniq = models.Constraint(
-        'unique(zkbio_id, server_branch_id)', 'This ZKBio device already exists for this server.')
+    _zkbio_source_id_uniq = models.UniqueIndex(
+        "(zkbio_id, COALESCE(server_branch_id, 0)) WHERE source = 'zkbio'",
+        'This ZKBio device already exists for this server.')
     _adms_serial_uniq = models.UniqueIndex(
         "(serial_number) WHERE source = 'adms'", 'A direct terminal with this serial number already exists.')
 
