@@ -48,17 +48,21 @@ export class PtReceptionDashboard extends Component {
     }
 
     onBranchChange(ev) {
-        this.state.branchId = parseInt(ev.target.value) || false;
+        const val = ev.target.value;
+        this.state.branchId = val === "all" ? "all" : (parseInt(val) || false);
+        this.state.booking = null;
         this.load();
     }
 
     onDateChange(ev) {
         this.state.date = ev.target.value;
+        this.state.booking = null;
         this.load();
     }
 
     shiftDay(days) {
         this.state.date = DateTime.fromISO(this.state.date).plus({ days }).toISODate();
+        this.state.booking = null;
         this.load();
     }
 
@@ -98,6 +102,8 @@ export class PtReceptionDashboard extends Component {
         this.state.booking = {
             coach_id: row.coach_id,
             coach_name: row.coach_name,
+            branch_id: row.branch_id,
+            branch_name: row.branch_name,
             hour: cell.hour,
             label: cell.label,
         };
@@ -129,11 +135,12 @@ export class PtReceptionDashboard extends Component {
 
     async confirmQuickBook(partner) {
         const b = this.state.booking;
+        const branchId = b.branch_id || (this.state.branchId !== "all" ? this.state.branchId : false);
         try {
             await this.orm.call("gym.pt.session", "quick_book", [
                 partner[0],
                 b.coach_id,
-                this.state.branchId || false,
+                branchId,
                 this.state.date,
                 b.hour,
             ]);

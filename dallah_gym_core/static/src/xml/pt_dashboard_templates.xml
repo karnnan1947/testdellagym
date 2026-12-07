@@ -7,6 +7,8 @@
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
                     <h3 class="m-0 me-3">PT Reception Floor Board</h3>
                     <select class="form-select w-auto" t-on-change="this.onBranchChange">
+                        <option t-if="this.state.data.allow_all_branches" value="all"
+                                t-att-selected="this.state.branchId === 'all'">All Branches</option>
                         <t t-foreach="this.state.data.branches" t-as="b" t-key="b.id">
                             <option t-att-value="b.id" t-att-selected="b.id === this.state.branchId" t-out="b.name"/>
                         </t>
@@ -53,7 +55,9 @@
                 <div t-if="this.state.booking" class="card p-3 mb-3 border-primary">
                     <div class="d-flex align-items-center gap-2 mb-2">
                         <strong>Quick Book:</strong>
-                        <span t-out="this.state.booking.coach_name"/> &#8212; <span t-out="this.state.booking.label"/>
+                        <span t-out="this.state.booking.coach_name"/>
+                        <span t-if="this.state.booking.branch_name" class="badge text-bg-secondary" t-out="this.state.booking.branch_name"/>
+                        &#8212; <span t-out="this.state.booking.label"/>
                         <button class="btn btn-link ms-auto" t-on-click="this.cancelQuickBook">Cancel</button>
                     </div>
                     <input type="search" class="form-control" placeholder="Type member name, code or QID..."
@@ -69,15 +73,20 @@
                 <table class="table table-bordered o_gym_grid">
                     <thead>
                         <tr>
+                            <th t-if="this.state.data.is_all_branches">Branch</th>
                             <th>Coach</th>
                             <th t-foreach="this.hours" t-as="h" t-key="h.hour" class="text-center" t-out="h.label"/>
                         </tr>
                     </thead>
                     <tbody>
                         <tr t-if="!this.rows.length">
-                            <td t-att-colspan="this.hours.length + 1" class="text-center text-muted">No coaches assigned to this branch.</td>
+                            <td t-att-colspan="this.hours.length + (this.state.data.is_all_branches ? 2 : 1)" class="text-center text-muted">
+                                <t t-if="this.state.data.is_all_branches">No coaches assigned to any branch.</t>
+                                <t t-else="">No coaches assigned to this branch.</t>
+                            </td>
                         </tr>
-                        <tr t-foreach="this.rows" t-as="row" t-key="row.coach_id">
+                        <tr t-foreach="this.rows" t-as="row" t-key="row.row_key">
+                            <td t-if="this.state.data.is_all_branches" class="text-muted fw-semibold" t-out="row.branch_name"/>
                             <td class="fw-bold" t-out="row.coach_name"/>
                             <td t-foreach="row.cells" t-as="cell" t-key="cell.hour" class="text-center" t-att-class="this.cellClass(cell)">
                                 <t t-if="cell.session_id">

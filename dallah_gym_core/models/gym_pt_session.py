@@ -141,67 +141,112 @@ class GymPtSession(models.Model):
     @api.model
     def get_reception_board_data(self, branch_id=False, date_str=False, search_query=False):
         day = fields.Date.to_date(date_str) if date_str else fields.Date.context_today(self)
-        branches = self.env['res.branch'].search([])
-        Employee = self.env['hr.employee']
-        if branch_id:
-            branch = self.env['res.branch'].browse(branch_id)
+        user_branches = self.env.user.gym_access_branch_ids.filtered('active')
+        branches = self.env['res.branch'].search(
+            [('id', 'in', user_branches.ids)]) if user_branches else self.env['res.branch'].search([])
+        Employee = self.env['hr.employee'].sudo()
+        is_manager = self.env.user.has_group('dallah_gym_core.group_gym_manager')
+
+        is_all = False
+        if branch_id == 'all':
+            if len(branches) > 1:
+                is_all = True
+                target_branches = branches
+            else:
+                target_branches = branches[:1]
+        elif branch_id:
+            bid = int(branch_id)
+            target_branches = branches.filtered(lambda b: b.id == bid) or self.env['res.branch'].browse(bid).exists()
         else:
-            # The user's own branch first, else the first branch that has coaches
-            branch = (branches & self.env.user.gym_branch_ids)[:1] or branches.filtered(
-                lambda b: Employee.search_count([('is_coach', '=', True), ('allowed_branch_ids', 'in', b.ids)],
-                                                limit=1))[:1] or branches[:1]
-        coach_domain = [('is_coach', '=', True)]
-        if branch:
-            coach_domain.append(('allowed_branch_ids', 'in', branch.ids))
-        coaches = Employee.search(coach_domain)
+            own = branches & self.env.user.gym_branch_ids
+            if not is_manager and len(own) == 1:
+                target_branches = own
+            elif len(branches) > 1:
+                is_all = True
+                target_branches = branches
+            else:
+                target_branches = branches[:1]
+
         session_domain = [('session_date', '=', day), ('state', '!=', 'cancelled')]
-        if branch:
-            session_domain.append(('branch_id', '=', branch.id))
+        if target_branches:
+            session_domain.append(('branch_id', 'in', target_branches.ids))
         sessions = self.search(session_domain)
+        all_day_sessions = self.sudo().search([
+            ('session_date', '=', day), ('state', '!=', 'cancelled')])
+
+        branch_coaches = []
+        for b in target_branches:
+            b_coaches = Employee.search(
+                [('is_coach', '=', True), ('allowed_branch_ids', 'in', b.ids)], order='name, id')
+            b_session_coaches = sessions.filtered(lambda s: s.branch_id == b).mapped('coach_id').sudo()
+            b_coaches = (b_coaches | b_session_coaches).sorted(key=lambda c: (c.name or '', c.id))
+            if b_coaches:
+                branch_coaches.append((b, b_coaches))
 
         query = (search_query or '').strip().lower()
         # Default hours plus every hour of the coaches' shifts (e.g. 6 AM or 8 PM sessions)
         Service = self.env['gym.membership.service']
         hour_set = set(MORNING_HOURS) | set(EVENING_HOURS)
-        for coach in coaches:
-            candidate = Service._candidate_hours(coach, branch)
-            hour_set |= set(candidate['morning']) | set(candidate['evening'])
+        for b, b_coaches in branch_coaches:
+            for coach in b_coaches:
+                candidate = Service._candidate_hours(coach, b)
+                hour_set |= set(candidate['morning']) | set(candidate['evening'])
+        for s in sessions:
+            h = s.start_hour
+            while h < s.end_hour:
+                hour_set.add(h)
+                h += 1
         hours = {
             'morning': sorted(h for h in hour_set if h < 14),
             'evening': sorted(h for h in hour_set if h >= 14),
         }
-        grid = {}
+        grid = {'morning': [], 'evening': []}
         weekday = str(day.weekday())
-        for coach in coaches:
-            shifts = coach.coach_shift_ids.filtered(
-                lambda s: s.day_of_week == weekday and (not branch or s.branch_id == branch))
-            for shift_key, shift_hours in hours.items():
-                cells = []
-                for hour in shift_hours:
-                    session = sessions.filtered(
-                        lambda s: s.coach_id == coach and s.start_hour <= hour < s.end_hour)[:1]
-                    on_shift = not coach.coach_shift_ids or any(
-                        s.start_hour <= hour < s.end_hour for s in shifts)
-                    match = bool(query and session and (
-                        query in (session.partner_id.name or '').lower()
-                        or query in (session.partner_id.member_id_code or '').lower()))
-                    cells.append({
-                        'hour': hour,
-                        'label': format_hour(hour),
-                        'session_id': session.id or False,
-                        'member': session.partner_id.name or '',
-                        'member_code': session.partner_id.member_id_code or '',
-                        'state': session.state or '',
-                        'available': on_shift and not session,
-                        'off_shift': not on_shift,
-                        'highlight': match,
+        for b, b_coaches in branch_coaches:
+            for coach in b_coaches:
+                shifts = coach.coach_shift_ids.filtered(
+                    lambda s: s.day_of_week == weekday and s.branch_id == b)
+                for shift_key, shift_hours in hours.items():
+                    cells = []
+                    for hour in shift_hours:
+                        session = sessions.filtered(
+                            lambda s: s.branch_id == b and s.coach_id == coach
+                            and s.start_hour <= hour < s.end_hour)[:1]
+                        other_branch_busy = False
+                        if not session:
+                            other_branch_busy = bool(all_day_sessions.filtered(
+                                lambda s: s.coach_id == coach and s.branch_id != b
+                                and s.start_hour <= hour < s.end_hour))
+                        on_shift = not coach.coach_shift_ids or any(
+                            s.start_hour <= hour < s.end_hour for s in shifts)
+                        match = bool(query and session and (
+                            query in (session.partner_id.name or '').lower()
+                            or query in (session.partner_id.member_id_code or '').lower()))
+                        cells.append({
+                            'hour': hour,
+                            'label': format_hour(hour),
+                            'session_id': session.id or False,
+                            'member': session.partner_id.name or '',
+                            'member_code': session.partner_id.member_id_code or '',
+                            'state': session.state or '',
+                            'available': on_shift and not session and not other_branch_busy,
+                            'off_shift': not on_shift or other_branch_busy,
+                            'highlight': match,
+                        })
+                    grid[shift_key].append({
+                        'row_key': f"{b.id}-{coach.id}",
+                        'branch_id': b.id,
+                        'branch_name': b.display_name,
+                        'coach_id': coach.id,
+                        'coach_name': coach.name,
+                        'cells': cells,
                     })
-                grid.setdefault(shift_key, []).append({
-                    'coach_id': coach.id, 'coach_name': coach.name, 'cells': cells})
 
         return {
             'date': fields.Date.to_string(day),
-            'branch_id': branch.id or False,
+            'branch_id': 'all' if is_all else (target_branches[:1].id or False),
+            'is_all_branches': is_all,
+            'allow_all_branches': len(branches) > 1,
             'branches': [{'id': b.id, 'name': b.display_name} for b in branches],
             'hours': {k: [{'hour': h, 'label': format_hour(h)} for h in v] for k, v in hours.items()},
             'grid': grid,
