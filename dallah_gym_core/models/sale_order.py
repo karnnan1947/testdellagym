@@ -97,4 +97,7 @@ class SaleOrderLine(models.Model):
         if self.product_id.is_gym_membership and self.membership_start_date and self.membership_end_date:
             vals['deferred_start_date'] = self.membership_start_date
             vals['deferred_end_date'] = self.membership_end_date
+        branch = self.order_id.branch_id
+        if branch and branch.analytic_account_id and not vals.get('analytic_distribution'):
+            vals['analytic_distribution'] = {str(branch.analytic_account_id.id): 100}
         return vals

@@ -83,6 +83,8 @@ class GymMembershipRefundWizard(models.TransientModel):
             if src_line:
                 line_vals['tax_ids'] = [(6, 0, src_line.tax_ids.ids)]
                 line_vals['account_id'] = src_line.account_id.id
+                if src_line.analytic_distribution:
+                    line_vals['analytic_distribution'] = dict(src_line.analytic_distribution)
                 # The original invoice keeps releasing the unused part to income until its deferral
                 # end date. Deferring the refund over that same remaining period (the day after the
                 # cancellation until the original end) releases the opposite amount each month, so
@@ -93,6 +95,8 @@ class GymMembershipRefundWizard(models.TransientModel):
                     if def_start <= def_end:
                         line_vals['deferred_start_date'] = def_start
                         line_vals['deferred_end_date'] = def_end
+        if not line_vals.get('analytic_distribution') and membership.branch_id.analytic_account_id:
+            line_vals['analytic_distribution'] = {str(membership.branch_id.analytic_account_id.id): 100}
         credit_note = self.env['account.move'].sudo().create({
             'move_type': 'out_refund',
             'partner_id': membership.partner_id.id,

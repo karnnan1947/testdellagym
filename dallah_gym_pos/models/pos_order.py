@@ -349,8 +349,18 @@ class PosOrder(models.Model):
                     if def_start <= orig.membership_end_date:
                         vals['deferred_start_date'] = def_start
                         vals['deferred_end_date'] = orig.membership_end_date
-            if branch.analytic_account_id and not vals.get('analytic_distribution'):
-                vals['analytic_distribution'] = {str(branch.analytic_account_id.id): 100}
+            line_branch = branch
+            if line.qty < 0 and line.refunded_orderline_id:
+                orig_order = line.refunded_orderline_id.order_id
+                if not vals.get('analytic_distribution') and orig_order.account_move:
+                    orig_inv_line = orig_order.account_move.invoice_line_ids.filtered(
+                        lambda l: l.product_id == line.product_id and l.analytic_distribution
+                    )[:1]
+                    if orig_inv_line:
+                        vals['analytic_distribution'] = dict(orig_inv_line.analytic_distribution)
+                line_branch = orig_order.gym_branch_id or orig_order.config_id.gym_branch_id or branch
+            if line_branch.analytic_account_id and not vals.get('analytic_distribution'):
+                vals['analytic_distribution'] = {str(line_branch.analytic_account_id.id): 100}
         return to_create
 
 

@@ -380,3 +380,39 @@ class TestGymPosRules(TransactionCase):
         # Receipt line notes include the pro-rata breakdown note
         receipt_lines = refund._gym_receipt_lines()
         self.assertTrue(any('Pro-rata refund' in n for n in receipt_lines[0]['notes']))
+
+    def test_09_pos_refund_invoice_inherits_branch_analytic_distribution(self):
+        from datetime import timedelta
+        branch, _cfg, session, coach, pt_plan, _cafe, member = self._setup_pos_refund_env(True, True)
+        plan = self.env['account.analytic.plan'].create({'name': 'POS Branch Plan'})
+        branch_analytic = self.env['account.analytic.account'].create({
+            'name': 'POS Refund Branch Analytic',
+            'plan_id': plan.id,
+        })
+        branch.analytic_account_id = branch_analytic
+        today = fields.Date.context_today(member)
+        start = today + timedelta(days=1)
+        end = self.env['gym.membership.service'].compute_end_date(pt_plan.product_variant_id, start)
+        sale = self._create_paid_pos_order(session, branch, member, [{
+            'product_id': pt_plan.product_variant_id.id,
+            'qty': 1, 'price_unit': 1400.0, 'price_subtotal': 1400.0, 'price_subtotal_incl': 1400.0,
+            'membership_start_date': start, 'membership_end_date': end,
+            'coach_id': coach.id, 'pt_slot_hour': 11.0,
+        }])
+        sale.action_pos_order_invoice()
+        sale_inv_line = sale.account_move.invoice_line_ids.filtered(lambda l: l.display_type == 'product')[:1]
+        self.assertEqual(sale_inv_line.analytic_distribution, {str(branch_analytic.id): 100})
+
+        orig_line = sale.lines[0]
+        refund = self._create_paid_pos_order(session, branch, member, [{
+            'product_id': pt_plan.product_variant_id.id,
+            'qty': -1, 'price_unit': 1400.0, 'price_subtotal': -1400.0, 'price_subtotal_incl': -1400.0,
+            'refunded_orderline_id': orig_line.id,
+        }])
+        refund.action_pos_order_invoice()
+        refund_inv_line = refund.account_move.invoice_line_ids.filtered(lambda l: l.display_type == 'product')[:1]
+        self.assertEqual(
+            refund_inv_line.analytic_distribution,
+            {str(branch_analytic.id): 100},
+            'POS refund credit note line must carry the branch analytic distribution',
+        )
