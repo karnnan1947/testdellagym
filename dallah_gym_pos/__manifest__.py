@@ -26,6 +26,7 @@ Pre-Payment OWL Checkout Modal (Dates, Gate Turnstiles & Coach 1-Hr Slots).
             'dallah_gym_pos/static/src/js/GymCheckoutModal.js',
             'dallah_gym_pos/static/src/js/PaymentScreenHook.js',
             'dallah_gym_pos/static/src/js/PaymentValidationHook.js',
+            'dallah_gym_pos/static/src/js/TicketScreenRefundHook.js',
             'dallah_gym_pos/static/src/js/GymA4Receipt.js',
             'dallah_gym_pos/static/src/xml/GymCheckoutModal.xml',
             'dallah_gym_pos/static/src/scss/pos_custom.scss',

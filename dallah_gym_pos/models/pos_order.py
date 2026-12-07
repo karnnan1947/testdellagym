@@ -2,7 +2,7 @@ import base64
 import logging
 
 from odoo import api, fields, models
-from odoo.tools import file_open
+from odoo.tools import file_open, float_round
 
 from odoo.addons.dallah_gym_core.models.gym_pt_session import format_hour
 
@@ -17,6 +17,7 @@ class PosOrder(models.Model):
         'res.branch', 'pos_order_gym_branch_rel', 'order_id', 'branch_id',
         string='Permitted Gate Branches')
     gym_membership_finalized = fields.Boolean(copy=False)
+    gym_refund_finalized = fields.Boolean(copy=False)
 
     # ------------------------------------------------------------------
     # A4 customer receipt (Men's / Ladies design), see report/gym_receipt_templates.xml
@@ -75,6 +76,8 @@ class PosOrder(models.Model):
                     note += (f"  |  {self.env._('Time')}: {format_hour(line.pt_slot_hour)}"
                              f" - {format_hour(line.pt_slot_hour + duration)}")
                 notes.append(note)
+            if line.qty < 0 and line.customer_note:
+                notes.append(line.customer_note)
             rows.append({
                 'name': f"[{product.default_code}] {product.name}" if product.default_code else product.name,
                 'arabic': self._gym_receipt_arabic_name(product),
@@ -182,10 +185,124 @@ class PosOrder(models.Model):
             try:
                 with self.env.cr.savepoint():
                     pos_order._finalize_gym_memberships()
+                    pos_order._cancel_gym_memberships_from_refund()
             except Exception:
                 # Never block POS payment / receipt printing because of membership post-processing
-                _logger.exception("Gym membership finalization failed for POS order %s", pos_order.name)
+                _logger.exception("Gym membership post-processing failed for POS order %s", pos_order.name)
         return order_id
+
+    def action_pos_order_paid(self):
+        res = super().action_pos_order_paid()
+        try:
+            with self.env.cr.savepoint():
+                self._cancel_gym_memberships_from_refund()
+        except Exception:
+            _logger.exception("Gym membership refund cancellation failed for POS order(s) %s", self.mapped('name'))
+        return res
+
+    @api.model
+    def get_gym_pos_refund_preview(self, line_items, cancellation_date=False):
+        """Compute pro-rata POS refund prices for gym membership lines (non-membership lines untouched).
+
+        Called from POS TicketScreen when `pos.config.gym_pro_rata_refund` is enabled.
+        Returns {'error': str} when a selected membership is already cancelled/expired or has 0
+        unused days remaining; otherwise {'lines': {str(orig_line_id): {...}}}.
+        """
+        PosLine = self.env['pos.order.line'].sudo()
+        Membership = self.env['gym.membership'].sudo()
+        cancel_date = fields.Date.to_date(cancellation_date) if cancellation_date else fields.Date.context_today(self)
+        lines_out = {}
+        for item in (line_items or []):
+            orig_line_id = item.get('orig_line_id')
+            if not orig_line_id:
+                continue
+            orig_line = PosLine.browse(int(orig_line_id)).exists()
+            if not orig_line or not orig_line.product_id.is_gym_membership:
+                continue
+            qty = max(int(round(abs(float(item.get('qty') or 1)))), 1)
+            plans = Membership.search([
+                ('pos_order_line_id', '=', orig_line.id),
+                ('state', 'in', ('active', 'frozen')),
+            ], order='id desc', limit=qty)
+            if not plans:
+                prev = Membership.search([('pos_order_line_id', '=', orig_line.id)], order='id desc', limit=1)
+                if prev and prev.state == 'cancelled':
+                    return {'error': self.env._(
+                        "Membership %(ref)s is already cancelled and cannot be refunded again.",
+                        ref=prev.name)}
+                if prev and prev.state == 'expired':
+                    return {'error': self.env._(
+                        "Membership %(ref)s has already expired; there are 0 unused days left to refund.",
+                        ref=prev.name)}
+                continue
+            breakdowns = []
+            for ms in plans:
+                bd = ms._compute_pro_rata_breakdown(cancellation_date=cancel_date)
+                if bd['total_plan_days'] > 0 and bd['days_unused'] <= 0:
+                    return {'error': self.env._(
+                        "All %(total)s plan days of %(ref)s have been consumed; there are 0 unused days left to refund.",
+                        total=bd['total_plan_days'], ref=ms.name)}
+                breakdowns.append((ms, bd))
+            sum_refund = sum(bd['calculated_refund_amount'] for _ms, bd in breakdowns)
+            sum_paid = sum(ms.amount_paid for ms, _bd in breakdowns)
+            net_unit = orig_line.price_unit * (1.0 - (orig_line.discount or 0.0) / 100.0)
+            ratio = min(max((sum_refund / sum_paid) if sum_paid else 1.0, 0.0), 1.0)
+            prec = orig_line.currency_id.decimal_places or 2
+            price_unit = float_round(net_unit * ratio, precision_digits=prec)
+            if len(breakdowns) == 1:
+                ms, bd = breakdowns[0]
+                note = self.env._(
+                    "Pro-rata refund %(ref)s (%(consumed)s / %(total)s days used)",
+                    ref=ms.name, consumed=bd['days_consumed'], total=bd['total_plan_days'])
+            else:
+                note = self.env._("Pro-rata refund (%s plans)", len(breakdowns))
+            lines_out[str(orig_line.id)] = {
+                'price_unit': price_unit,
+                'refund_amount': float_round(sum_refund, precision_digits=prec),
+                'days_consumed': sum(bd['days_consumed'] for _ms, bd in breakdowns),
+                'total_plan_days': sum(bd['total_plan_days'] for _ms, bd in breakdowns),
+                'days_unused': sum(bd['days_unused'] for _ms, bd in breakdowns),
+                'note': note,
+            }
+        return {'lines': lines_out}
+
+    def _cancel_gym_memberships_from_refund(self):
+        """Cancel linked gym memberships, release future PT slots, and revoke gate access on POS refund.
+
+        Only applies to gym membership / PT / class lines (`is_gym_membership=True`) when the counter
+        has `gym_refund_cancel_membership` or `gym_pro_rata_refund` enabled. Café / retail lines are
+        never affected.
+        """
+        Membership = self.env['gym.membership'].sudo()
+        today = fields.Date.context_today(self)
+        for order in self.filtered(lambda o: not o.gym_refund_finalized):
+            config = order.config_id.sudo()
+            if not (config.gym_refund_cancel_membership or config.gym_pro_rata_refund):
+                continue
+            refund_lines = order.lines.filtered(
+                lambda l: l.product_id.is_gym_membership and l.qty < 0 and l.refunded_orderline_id)
+            if not refund_lines:
+                continue
+            mode_label = "POS Pro-Rata Refund" if config.gym_pro_rata_refund else "POS Refund"
+            for line in refund_lines:
+                qty_to_cancel = max(int(round(abs(line.qty))), 1)
+                plans = Membership.search([
+                    ('pos_order_line_id', '=', line.refunded_orderline_id.id),
+                    ('state', 'in', ('active', 'frozen')),
+                ], order='id desc', limit=qty_to_cancel)
+                if not plans:
+                    continue
+                per_plan_refund = float_round(
+                    abs(line.price_subtotal_incl) / qty_to_cancel,
+                    precision_digits=order.currency_id.decimal_places or 2)
+                plans._cancel_membership_and_release(
+                    cancellation_date=today,
+                    refund_amount=per_plan_refund,
+                    refund_move=order.account_move if order.account_move else None,
+                    reason=line.customer_note or mode_label,
+                    source_label=f"{mode_label} {order.name}",
+                )
+            order.gym_refund_finalized = True
 
     def _finalize_gym_memberships(self):
         """Create memberships / PT sessions / gate sync once the order is paid."""
@@ -220,9 +337,18 @@ class PosOrder(models.Model):
             vals = item.get('account.move.line', {})
             if not line or vals.get('display_type') != 'product' or line._name != 'pos.order.line':
                 continue
-            if line.product_id.is_gym_membership and line.membership_start_date and line.membership_end_date:
+            if line.product_id.is_gym_membership and line.qty > 0 and line.membership_start_date and line.membership_end_date:
                 vals['deferred_start_date'] = line.membership_start_date
                 vals['deferred_end_date'] = line.membership_end_date
+            elif (line.product_id.is_gym_membership and line.qty < 0 and line.refunded_orderline_id
+                  and (self.config_id.gym_refund_cancel_membership or self.config_id.gym_pro_rata_refund)):
+                orig = line.refunded_orderline_id
+                if orig.membership_start_date and orig.membership_end_date:
+                    today = fields.Date.context_today(self)
+                    def_start = max(fields.Date.add(today, days=1), orig.membership_start_date)
+                    if def_start <= orig.membership_end_date:
+                        vals['deferred_start_date'] = def_start
+                        vals['deferred_end_date'] = orig.membership_end_date
             if branch.analytic_account_id and not vals.get('analytic_distribution'):
                 vals['analytic_distribution'] = {str(branch.analytic_account_id.id): 100}
         return to_create

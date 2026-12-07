@@ -57,12 +57,17 @@ export function computeGymEndDate(product, startDate) {
 }
 
 patch(PosOrder.prototype, {
-    /** True only if at least one cart line is a gym membership / PT / class product. */
+    /** True only if at least one positive non-refund cart line is a gym membership / PT / class product. */
     hasMembershipOrPtProduct() {
-        return this.getOrderlines().some((line) => line.product_id?.is_gym_membership === true);
+        return this.getGymLines().length > 0;
     },
     getGymLines() {
-        return this.getOrderlines().filter((line) => line.product_id?.is_gym_membership === true);
+        return this.getOrderlines().filter(
+            (line) =>
+                line.product_id?.is_gym_membership === true &&
+                line.qty > 0 &&
+                !line.refunded_orderline_id
+        );
     },
     getGymPtLines() {
         return this.getGymLines().filter((line) =>

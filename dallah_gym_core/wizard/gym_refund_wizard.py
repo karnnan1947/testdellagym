@@ -1,6 +1,5 @@
 from odoo import api, fields, models
 from odoo.exceptions import UserError
-from odoo.tools import float_round
 
 
 class GymMembershipRefundWizard(models.TransientModel):
@@ -32,30 +31,24 @@ class GymMembershipRefundWizard(models.TransientModel):
     def _compute_refund(self):
         for wiz in self:
             membership = wiz.membership_id
-            amount = wiz.amount_paid if wiz.amount_paid else (membership.amount_paid if membership else 0.0)
-            frozen_days = sum(membership.freeze_log_ids.mapped('freeze_days'))
-            if membership.start_date and membership.end_date:
-                total = (membership.end_date - membership.start_date).days + 1 - frozen_days
-            else:
-                total = 0
-            consumed = 0
-            if membership.start_date and wiz.cancellation_date:
-                consumed = (wiz.cancellation_date - membership.start_date).days + 1
-                consumed -= sum(
-                    (min(log.freeze_end_date, wiz.cancellation_date) - log.freeze_start_date).days + 1
-                    for log in membership.freeze_log_ids
-                    if log.freeze_days > 0 and log.freeze_start_date <= wiz.cancellation_date)
-            total = max(total, 0)
-            consumed = min(max(consumed, 0), total)
-            unused = max(total - consumed, 0)
-            rate = (amount / total) if total else 0.0
-            refund = max(float_round(amount - rate * consumed, precision_digits=2), 0.0)
-            wiz.total_plan_days = total
-            wiz.days_consumed = consumed
-            wiz.days_unused = unused
-            wiz.daily_rate = rate
-            wiz.calculated_refund_amount = refund
-            wiz.used_amount = max(float_round(amount - refund, precision_digits=2), 0.0)
+            if not membership:
+                wiz.total_plan_days = 0
+                wiz.days_consumed = 0
+                wiz.days_unused = 0
+                wiz.daily_rate = 0.0
+                wiz.calculated_refund_amount = 0.0
+                wiz.used_amount = 0.0
+                continue
+            data = membership._compute_pro_rata_breakdown(
+                cancellation_date=wiz.cancellation_date,
+                amount_paid=wiz.amount_paid or membership.amount_paid,
+            )
+            wiz.total_plan_days = data['total_plan_days']
+            wiz.days_consumed = data['days_consumed']
+            wiz.days_unused = data['days_unused']
+            wiz.daily_rate = data['daily_rate']
+            wiz.calculated_refund_amount = data['calculated_refund_amount']
+            wiz.used_amount = data['used_amount']
 
     def _get_source_invoice(self):
         membership = self.membership_id
@@ -108,16 +101,12 @@ class GymMembershipRefundWizard(models.TransientModel):
             'ref': self.env._("Pro-rata refund of %s", membership.name),
             'invoice_line_ids': [(0, 0, line_vals)],
         })
-        membership.freeze_log_ids.filtered(lambda l: l.state == 'running').write({'state': 'done'})
-        membership.write({'state': 'cancelled', 'is_frozen': False, 'refund_move_id': credit_note.id})
-        membership.pt_session_ids.filtered(
-            lambda s: s.state == 'scheduled' and s.session_date >= self.cancellation_date
-        ).write({'state': 'cancelled'})
-        membership.message_post(body=self.env._(
-            "Membership cancelled on %(date)s. Refund %(amount)s %(cur)s. Reason: %(reason)s",
-            date=self.cancellation_date, amount=self.calculated_refund_amount,
-            cur=membership.currency_id.name, reason=self.reason or '-'))
-        membership._gym_gate_revoke()
+        membership._cancel_membership_and_release(
+            cancellation_date=self.cancellation_date,
+            refund_amount=self.calculated_refund_amount,
+            refund_move=credit_note,
+            reason=self.reason,
+        )
         return {
             'type': 'ir.actions.act_window', 'res_model': 'account.move', 'res_id': credit_note.id,
             'view_mode': 'form', 'target': 'current',

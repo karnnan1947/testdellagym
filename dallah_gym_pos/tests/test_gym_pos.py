@@ -157,3 +157,226 @@ class TestGymPosRules(TransactionCase):
         row_after = next((c for c in overview_after['coaches'] if c['id'] == coach.id), None)
         self.assertEqual(row_after['slots'].get('6'), 'booked')
         self.assertEqual(row_after['slots'].get('7'), 'free')
+
+    def _setup_pos_refund_env(self, gym_refund_cancel=False, gym_pro_rata=False):
+        branch = self.env['res.branch'].create({'name': 'Refund Branch', 'code': 'RFB', 'allowed_gender': 'male'})
+        cash_journal = self.env['account.journal'].create({
+            'name': f'Cash RFB {branch.id}', 'type': 'cash', 'code': f'RF{branch.id % 1000:03d}',
+        })
+        cash_pm = self.env['pos.payment.method'].create({
+            'name': f'Cash RFB {branch.id}', 'journal_id': cash_journal.id, 'type': 'cash',
+        })
+        config = self.env['pos.config'].create({
+            'name': f'Refund Counter {branch.id}',
+            'gym_branch_id': branch.id,
+            'payment_method_ids': [(6, 0, [cash_pm.id])],
+            'gym_refund_cancel_membership': gym_refund_cancel,
+            'gym_pro_rata_refund': gym_pro_rata,
+        })
+        session = self.env['pos.session'].create({'user_id': self.env.uid, 'config_id': config.id})
+        coach = self.env['hr.employee'].create({
+            'name': f'Refund Coach {branch.id}',
+            'is_coach': True,
+            'allowed_branch_ids': [(6, 0, [branch.id])],
+        })
+        for dow in range(7):
+            self.env['hr.employee.coach.shift'].create({
+                'employee_id': coach.id, 'branch_id': branch.id,
+                'day_of_week': str(dow), 'shift_type': 'morning',
+                'start_hour': 8.0, 'end_hour': 12.0,
+            })
+        pt_plan = self.env['product.template'].create({
+            'name': 'POS Refund PT 2 Weeks',
+            'type': 'service',
+            'list_price': 1400.0,
+            'available_in_pos': True,
+            'is_gym_membership': True,
+            'membership_type': 'pt',
+            'membership_duration_val': 2,
+            'membership_duration_unit': 'weeks',
+            'pt_total_sessions': 5,
+            'pt_session_duration': 1.0,
+            'taxes_id': [(6, 0, [])],
+        })
+        cafe_item = self.env['product.template'].create({
+            'name': 'POS Water Bottle',
+            'type': 'consu',
+            'list_price': 10.0,
+            'available_in_pos': True,
+            'is_gym_membership': False,
+            'taxes_id': [(6, 0, [])],
+        })
+        member = self.env['res.partner'].create({'name': f'Refund Member {branch.id}', 'gender': 'male'})
+        return branch, config, session, coach, pt_plan, cafe_item, member
+
+    def _create_paid_pos_order(self, session, branch, member, line_specs):
+        total = sum(s['price_subtotal_incl'] for s in line_specs)
+        order = self.env['pos.order'].create({
+            'session_id': session.id,
+            'partner_id': member.id,
+            'gym_branch_id': branch.id,
+            'amount_tax': 0.0,
+            'amount_total': total,
+            'amount_paid': total,
+            'amount_return': 0.0,
+            'state': 'paid',
+            'lines': [(0, 0, spec) for spec in line_specs],
+        })
+        order._finalize_gym_memberships()
+        order._cancel_gym_memberships_from_refund()
+        return order
+
+    def test_05_pos_refund_config_defaults_and_coupling(self):
+        branch = self.env['res.branch'].create({'name': 'Cfg Toggle Branch', 'code': 'CTB'})
+        cfg = self.env['pos.config'].create({'name': 'Toggle Counter', 'gym_branch_id': branch.id})
+        self.assertFalse(cfg.gym_refund_cancel_membership)
+        self.assertFalse(cfg.gym_pro_rata_refund)
+
+        cfg.write({'gym_pro_rata_refund': True})
+        self.assertTrue(cfg.gym_refund_cancel_membership, 'Enabling pro-rata must also enable cancel/slot release')
+        self.assertTrue(cfg.gym_pro_rata_refund)
+
+        cfg.write({'gym_refund_cancel_membership': False})
+        self.assertFalse(cfg.gym_refund_cancel_membership)
+        self.assertFalse(cfg.gym_pro_rata_refund, 'Disabling cancel/slot release must also disable pro-rata')
+
+    def test_06_pos_refund_disabled_does_not_cancel_membership_or_slots(self):
+        from datetime import timedelta
+        branch, _cfg, session, coach, pt_plan, _cafe, member = self._setup_pos_refund_env(False, False)
+        today = fields.Date.context_today(member)
+        start = today + timedelta(days=1)
+        end = self.env['gym.membership.service'].compute_end_date(pt_plan.product_variant_id, start)
+        sale = self._create_paid_pos_order(session, branch, member, [{
+            'product_id': pt_plan.product_variant_id.id,
+            'qty': 1, 'price_unit': 1400.0, 'price_subtotal': 1400.0, 'price_subtotal_incl': 1400.0,
+            'membership_start_date': start, 'membership_end_date': end,
+            'coach_id': coach.id, 'pt_slot_hour': 9.0,
+        }])
+        orig_line = sale.lines[0]
+        ms = self.env['gym.membership'].search([('pos_order_line_id', '=', orig_line.id)], limit=1)
+        self.assertEqual(ms.state, 'active')
+        self.assertEqual(len(ms.pt_session_ids.filtered(lambda s: s.state == 'scheduled')), 5)
+
+        refund = self._create_paid_pos_order(session, branch, member, [{
+            'product_id': pt_plan.product_variant_id.id,
+            'qty': -1, 'price_unit': 1400.0, 'price_subtotal': -1400.0, 'price_subtotal_incl': -1400.0,
+            'refunded_orderline_id': orig_line.id,
+        }])
+        self.assertFalse(refund.gym_refund_finalized)
+        self.assertEqual(ms.state, 'active', 'Both toggles off: membership stays untouched')
+        self.assertEqual(len(ms.pt_session_ids.filtered(lambda s: s.state == 'scheduled')), 5)
+
+    def test_07_pos_normal_refund_cancels_membership_and_releases_slots_only_for_memberships(self):
+        from datetime import timedelta
+        branch, _cfg, session, coach, pt_plan, cafe_item, member = self._setup_pos_refund_env(True, False)
+        today = fields.Date.context_today(member)
+        start = today + timedelta(days=1)
+        end = self.env['gym.membership.service'].compute_end_date(pt_plan.product_variant_id, start)
+        sale = self._create_paid_pos_order(session, branch, member, [
+            {
+                'product_id': pt_plan.product_variant_id.id,
+                'qty': 1, 'price_unit': 1400.0, 'price_subtotal': 1400.0, 'price_subtotal_incl': 1400.0,
+                'membership_start_date': start, 'membership_end_date': end,
+                'coach_id': coach.id, 'pt_slot_hour': 9.0,
+            },
+            {
+                'product_id': cafe_item.product_variant_id.id,
+                'qty': 1, 'price_unit': 10.0, 'price_subtotal': 10.0, 'price_subtotal_incl': 10.0,
+            },
+        ])
+        pt_line = sale.lines.filtered(lambda l: l.product_id.is_gym_membership)
+        cafe_line = sale.lines.filtered(lambda l: not l.product_id.is_gym_membership)
+        ms = self.env['gym.membership'].search([('pos_order_line_id', '=', pt_line.id)], limit=1)
+        Service = self.env['gym.membership.service']
+
+        # Before refund: 9 AM slot is booked
+        slots_before = Service.get_branch_coach_slots(branch.id, coach.id, start, 5, end, 1.0)
+        slot_9_before = next(s for s in slots_before['morning'] if s['hour'] == 9.0)
+        self.assertTrue(slot_9_before['booked'])
+
+        # Refunding ONLY the café product must NOT touch the membership or PT slots
+        self._create_paid_pos_order(session, branch, member, [{
+            'product_id': cafe_item.product_variant_id.id,
+            'qty': -1, 'price_unit': 10.0, 'price_subtotal': -10.0, 'price_subtotal_incl': -10.0,
+            'refunded_orderline_id': cafe_line.id,
+        }])
+        self.assertEqual(ms.state, 'active')
+        self.assertEqual(len(ms.pt_session_ids.filtered(lambda s: s.state == 'scheduled')), 5)
+
+        # Refunding the PT membership cancels it and immediately releases all 5 coach slots
+        refund = self._create_paid_pos_order(session, branch, member, [{
+            'product_id': pt_plan.product_variant_id.id,
+            'qty': -1, 'price_unit': 1400.0, 'price_subtotal': -1400.0, 'price_subtotal_incl': -1400.0,
+            'refunded_orderline_id': pt_line.id,
+        }])
+        self.assertTrue(refund.gym_refund_finalized)
+        self.assertEqual(ms.state, 'cancelled')
+        self.assertEqual(len(ms.pt_session_ids.filtered(lambda s: s.state == 'scheduled')), 0)
+        self.assertEqual(len(ms.pt_session_ids.filtered(lambda s: s.state == 'cancelled')), 5)
+
+        slots_after = Service.get_branch_coach_slots(branch.id, coach.id, start, 5, end, 1.0)
+        slot_9_after = next(s for s in slots_after['morning'] if s['hour'] == 9.0)
+        self.assertFalse(slot_9_after['booked'], 'Coach slot must be free again immediately after POS refund')
+
+    def test_08_pos_pro_rata_preview_blocking_and_cancellation(self):
+        from datetime import timedelta
+        branch, _cfg, session, coach, pt_plan, cafe_item, member = self._setup_pos_refund_env(True, True)
+        today = fields.Date.context_today(member)
+        # 14-day plan (100 QAR/day): started 4 days ago -> 5 days consumed, 9 unused -> 900.00 refund
+        start = today - timedelta(days=4)
+        end = self.env['gym.membership.service'].compute_end_date(pt_plan.product_variant_id, start)
+        sale = self._create_paid_pos_order(session, branch, member, [
+            {
+                'product_id': pt_plan.product_variant_id.id,
+                'qty': 1, 'price_unit': 1400.0, 'price_subtotal': 1400.0, 'price_subtotal_incl': 1400.0,
+                'membership_start_date': start, 'membership_end_date': end,
+                'coach_id': coach.id, 'pt_slot_hour': 10.0,
+            },
+            {
+                'product_id': cafe_item.product_variant_id.id,
+                'qty': 1, 'price_unit': 10.0, 'price_subtotal': 10.0, 'price_subtotal_incl': 10.0,
+            },
+        ])
+        pt_line = sale.lines.filtered(lambda l: l.product_id.is_gym_membership)
+        cafe_line = sale.lines.filtered(lambda l: not l.product_id.is_gym_membership)
+        ms = self.env['gym.membership'].search([('pos_order_line_id', '=', pt_line.id)], limit=1)
+
+        preview = self.env['pos.order'].get_gym_pos_refund_preview([
+            {'orig_line_id': pt_line.id, 'qty': 1},
+            {'orig_line_id': cafe_line.id, 'qty': 1},
+        ], cancellation_date=today)
+        self.assertNotIn('error', preview)
+        self.assertNotIn(str(cafe_line.id), preview['lines'], 'Non-membership items must not be pro-rated')
+        pt_info = preview['lines'][str(pt_line.id)]
+        self.assertEqual(pt_info['total_plan_days'], 14)
+        self.assertEqual(pt_info['days_consumed'], 5)
+        self.assertEqual(pt_info['days_unused'], 9)
+        self.assertAlmostEqual(pt_info['price_unit'], 900.0, places=2)
+
+        # 0 unused days left -> must block cleanly
+        blocked = self.env['pos.order'].get_gym_pos_refund_preview(
+            [{'orig_line_id': pt_line.id, 'qty': 1}],
+            cancellation_date=end,
+        )
+        self.assertIn('error', blocked)
+        self.assertIn('0 unused days', blocked['error'])
+
+        # Validate pro-rata POS refund -> cancels membership & future slots (>= today), keeps past slots
+        refund = self._create_paid_pos_order(session, branch, member, [{
+            'product_id': pt_plan.product_variant_id.id,
+            'qty': -1,
+            'price_unit': pt_info['price_unit'],
+            'price_subtotal': -pt_info['price_unit'],
+            'price_subtotal_incl': -pt_info['price_unit'],
+            'customer_note': pt_info['note'],
+            'refunded_orderline_id': pt_line.id,
+        }])
+        self.assertEqual(ms.state, 'cancelled')
+        self.assertEqual(len(ms.pt_session_ids.filtered(lambda s: s.state == 'scheduled' and s.session_date >= today)), 0)
+        # Re-checking preview on already-cancelled membership must block
+        again = self.env['pos.order'].get_gym_pos_refund_preview([{'orig_line_id': pt_line.id, 'qty': 1}])
+        self.assertIn('error', again)
+        self.assertIn('already cancelled', again['error'])
+        # Receipt line notes include the pro-rata breakdown note
+        receipt_lines = refund._gym_receipt_lines()
+        self.assertTrue(any('Pro-rata refund' in n for n in receipt_lines[0]['notes']))

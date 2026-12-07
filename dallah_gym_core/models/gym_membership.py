@@ -5,6 +5,7 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.tools import float_round
 
 _logger = logging.getLogger(__name__)
 
@@ -146,6 +147,62 @@ class GymMembership(models.Model):
                 'default_amount_paid': self.amount_paid,
             },
         }
+
+    # ------------------------------------------------------------------
+    # Shared Pro-Rata Calculation & Cancellation (Back-Office & POS)
+    # ------------------------------------------------------------------
+    def _compute_pro_rata_breakdown(self, cancellation_date=None, amount_paid=None):
+        """Return pro-rata day counts and unused refund amount as of `cancellation_date`."""
+        self.ensure_one()
+        cancel_date = fields.Date.to_date(cancellation_date) if cancellation_date else fields.Date.context_today(self)
+        amount = amount_paid if (amount_paid is not None and amount_paid) else (self.amount_paid or 0.0)
+        frozen_days = sum(self.freeze_log_ids.mapped('freeze_days'))
+        if self.start_date and self.end_date:
+            total = (self.end_date - self.start_date).days + 1 - frozen_days
+        else:
+            total = 0
+        consumed = 0
+        if self.start_date and cancel_date:
+            consumed = (cancel_date - self.start_date).days + 1
+            consumed -= sum(
+                (min(log.freeze_end_date, cancel_date) - log.freeze_start_date).days + 1
+                for log in self.freeze_log_ids
+                if log.freeze_days > 0 and log.freeze_start_date <= cancel_date)
+        total = max(total, 0)
+        consumed = min(max(consumed, 0), total)
+        unused = max(total - consumed, 0)
+        rate = (amount / total) if total else 0.0
+        refund = max(float_round(amount - rate * consumed, precision_digits=2), 0.0)
+        used_amount = max(float_round(amount - refund, precision_digits=2), 0.0)
+        return {
+            'total_plan_days': total,
+            'days_consumed': consumed,
+            'days_unused': unused,
+            'daily_rate': rate,
+            'used_amount': used_amount,
+            'calculated_refund_amount': refund,
+        }
+
+    def _cancel_membership_and_release(self, cancellation_date=None, refund_amount=0.0,
+                                       refund_move=None, reason=None, source_label=None):
+        """Cancel active/frozen membership, release future PT/class slots, and revoke gate access."""
+        cancel_date = fields.Date.to_date(cancellation_date) if cancellation_date else fields.Date.context_today(self)
+        for membership in self:
+            membership.freeze_log_ids.filtered(lambda l: l.state == 'running').write({'state': 'done'})
+            vals = {'state': 'cancelled', 'is_frozen': False}
+            if refund_move:
+                vals['refund_move_id'] = refund_move.id
+            membership.write(vals)
+            membership.pt_session_ids.filtered(
+                lambda s: s.state == 'scheduled' and s.session_date >= cancel_date
+            ).write({'state': 'cancelled'})
+            prefix = f" ({source_label})" if source_label else ''
+            membership.message_post(body=self.env._(
+                "Membership cancelled%(prefix)s on %(date)s. Refund %(amount)s %(cur)s. Reason: %(reason)s",
+                prefix=prefix, date=cancel_date, amount=refund_amount,
+                cur=membership.currency_id.name, reason=reason or '-'))
+            membership._gym_gate_revoke()
+        return True
 
     # ------------------------------------------------------------------
     # Unfreeze
