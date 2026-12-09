@@ -37,6 +37,9 @@ patch(PosStore.prototype, {
         const Employee = this.models["hr.employee"];
         order.allowed_branch_ids = payload.allowedBranchIds.map((id) => Branch.get(id)).filter(Boolean);
         order.gym_branch_id = this.config.gym_branch_id || false;
+        if (this.config.canInvoice && order.setToInvoice && !order.isToInvoice?.()) {
+            order.setToInvoice(true);
+        }
         const coach = payload.coachId ? Employee.get(payload.coachId) : false;
         for (const line of order.getGymLines()) {
             line.membership_start_date = payload.startDate;
