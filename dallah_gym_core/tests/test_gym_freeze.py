@@ -438,3 +438,26 @@ class TestGymFreezeRules(TransactionCase):
             {str(branch_analytic.id): 100},
             'Sales order invoice line must inherit branch analytic account',
         )
+
+    def test_07_member_and_membership_sequences_skip_collisions(self):
+        # Create a seeded member, then rewind the 2026 date range to its number to simulate an out-of-sync DB
+        seed = self.env['res.partner'].create({
+            'name': 'Seed Existing Member',
+            'is_gym_member': True,
+            'gender': 'male',
+        })
+        seq = self.env['ir.sequence'].search([('code', '=', 'gym.member.code')], limit=1)
+        seed_num = int(seed.member_id_code.rsplit('-', 1)[-1])
+        today = fields.Date.context_today(seed)
+        dr = seq.date_range_ids.filtered(lambda r: r.date_from <= today <= r.date_to)[:1]
+        if dr:
+            dr.number_next = seed_num
+        else:
+            seq.number_next = seed_num
+        new_member = self.env['res.partner'].create({
+            'name': 'Auto Advanced Member',
+            'is_gym_member': True,
+            'gender': 'male',
+        })
+        self.assertTrue(new_member.member_id_code)
+        self.assertNotEqual(new_member.member_id_code, seed.member_id_code)

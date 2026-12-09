@@ -55,9 +55,13 @@ class GymMembership(models.Model):
 
     @api.model_create_multi
     def create(self, vals_list):
+        Seq = self.env['ir.sequence'].sudo()
         for vals in vals_list:
             if vals.get('name', '/') == '/':
-                vals['name'] = self.env['ir.sequence'].next_by_code('gym.membership') or '/'
+                ref = Seq.next_by_code('gym.membership') or '/'
+                while ref != '/' and self.sudo().search_count([('name', '=', ref)]):
+                    ref = Seq.next_by_code('gym.membership') or '/'
+                vals['name'] = ref
         return super().create(vals_list)
 
     @api.depends('start_date', 'product_id')

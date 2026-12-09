@@ -102,8 +102,13 @@ class ResPartner(models.Model):
         return res
 
     def _assign_member_code(self):
+        Seq = self.env['ir.sequence'].sudo()
+        Partner = self.env['res.partner'].sudo()
         for partner in self:
-            partner.member_id_code = self.env['ir.sequence'].next_by_code('gym.member.code')
+            code = Seq.next_by_code('gym.member.code')
+            while code and Partner.search_count([('member_id_code', '=', code)]):
+                code = Seq.next_by_code('gym.member.code')
+            partner.member_id_code = code
 
     def _compute_display_name(self):
         super()._compute_display_name()
