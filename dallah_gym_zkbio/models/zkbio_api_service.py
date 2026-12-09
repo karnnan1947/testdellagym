@@ -297,7 +297,23 @@ class ZkbioApiService(models.AbstractModel):
         return person._zkbio_device_pin()
 
     @api.model
-    def _dept_code(self, person):
+    def _dept_code(self, person, branch=None):
+        """ZKBio department code for `person`: home/permitted branch's code, else the global default."""
+        person = person.sudo()
+        if branch and (branch.sudo().zkbio_dept_code or '').strip():
+            return branch.sudo().zkbio_dept_code.strip()
+        if self._is_staff(person):
+            candidates = person.allowed_branch_ids
+        else:
+            candidates = (
+                person.current_membership_id.branch_id
+                | person.allowed_branch_ids
+                | person.current_membership_id.allowed_branch_ids
+            )
+        for cand in candidates:
+            code = (cand.sudo().zkbio_dept_code or '').strip()
+            if code:
+                return code
         key = 'staff_dept_code' if self._is_staff(person) else 'member_dept_code'
         return (self._icp().get_str(f'dallah_gym_zkbio.{key}') or '1').strip() or '1'
 
@@ -452,7 +468,7 @@ class ZkbioApiService(models.AbstractModel):
         return pytz.timezone(self.env.user.tz or 'Asia/Qatar')
 
     @api.model
-    def _person_payload(self, person, levels=(), disabled=False):
+    def _person_payload(self, person, levels=(), disabled=False, branch=None):
         """Body of POST /api/person/add (PersApiPersonItem).
 
         person/add creates the person or updates it in place (same pin), so the face / palm templates
@@ -465,7 +481,7 @@ class ZkbioApiService(models.AbstractModel):
             'pin': pin,
             'name': first or pin,
             'lastName': last.strip(),
-            'deptCode': self._dept_code(person),
+            'deptCode': self._dept_code(person, branch=branch),
             'accLevelIds': ','.join(sorted(levels)),
             'isDisabled': bool(disabled),
         }
@@ -507,12 +523,15 @@ class ZkbioApiService(models.AbstractModel):
     @api.model
     def _build_payload(self, action_type, person, target_key=CENTRAL):
         """person/add body of a sync / suspend / revoke (also stored on the retry queue item)."""
+        branch = None
+        if target_key and target_key.startswith(BRANCH_PREFIX):
+            branch = self.env['res.branch'].sudo().browse(_key_id(target_key)).exists()
         if action_type == 'sync' and not self._person_inactive_revoked(person):
             return self._person_payload(person, self._target_levels(person, target_key),
-                                        disabled=not self._person_enabled(person))
+                                        disabled=not self._person_enabled(person), branch=branch)
         if action_type == 'suspend':
-            return self._person_payload(person, self._synced_levels(person, target_key), disabled=True)
-        return self._person_payload(person, disabled=True)
+            return self._person_payload(person, self._synced_levels(person, target_key), disabled=True, branch=branch)
+        return self._person_payload(person, disabled=True, branch=branch)
 
     # ------------------------------------------------------------------
     # Business calls

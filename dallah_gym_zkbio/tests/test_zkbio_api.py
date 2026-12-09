@@ -235,7 +235,25 @@ class TestZkbioPersonSync(ZkbioCommon):
         self.assertEqual(self.Service._api_pin(self.member), re.sub(r'[^0-9A-Za-z]', '', code))
         self.icp.set_str('dallah_gym_zkbio.pin_format', 'member_code')
         self.assertEqual(self.Service._api_pin(self.member), code)
-        self.assertEqual(self.Service._person_payload(self.member)['deptCode'], 'GYM')
+        self.assertEqual(self.Service._person_payload(self.member)['deptCode'], 'GYM',
+                         "without a branch department code, falls back to global Settings")
+
+        # Per-branch ZKBio Department Code overrides global Settings and follows enrolled home branch
+        self.branch_a.zkbio_dept_code = '3'
+        self.branch_b.zkbio_dept_code = '5'
+        self._sell(self.plan_3m, self.branch_b | self.branch_a)
+        self.assertEqual(self.Service._person_payload(self.member)['deptCode'], '5',
+                         "enrolled home branch department code takes priority over secondary branches")
+
+        # Staff member also inherits their branch's ZKBio Department Code, else falls back to staff_dept_code
+        staff = self.env['hr.employee'].create({
+            'name': 'Branch Staff Dept',
+            'allowed_branch_ids': [(6, 0, self.branch_a.ids)],
+        })
+        self.assertEqual(self.Service._person_payload(staff)['deptCode'], '3')
+        self.branch_a.zkbio_dept_code = False
+        self.icp.set_str('dallah_gym_zkbio.staff_dept_code', 'STAFF')
+        self.assertEqual(self.Service._person_payload(staff)['deptCode'], 'STAFF')
 
     def test_12_branch_added_and_removed_on_save(self):
         membership = self._sell(self.plan_3m, self.branch_a)

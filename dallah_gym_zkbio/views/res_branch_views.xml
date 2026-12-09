@@ -32,6 +32,7 @@
                 </group>
                 <group name="zkbio_catalog" string="ZKBio Access Group &amp; Devices"
                        invisible="zkbio_effective_mode == 'adms_direct'">
+                    <field name="zkbio_dept_code" placeholder="e.g. 1 (BBU), 3 (BBM), 5 (LP)"/>
                     <field name="zkbio_group_id" options="{'no_create': True}"/>
                     <field name="zkbio_gate_device_ids" widget="many2many_tags" options="{'no_create': True}"/>
                     <field name="zkbio_access_group_id" placeholder="only if the group is not in the list above"/>
@@ -80,6 +81,8 @@
                 <field name="zkbio_server_url" optional="show"
                        readonly="zkbio_effective_mode != 'zkbio_branch_api'"/>
                 <field name="zkbio_group_id" options="{'no_create': True}"
+                       readonly="zkbio_effective_mode == 'adms_direct'"/>
+                <field name="zkbio_dept_code" string="ZKBio Dept Code"
                        readonly="zkbio_effective_mode == 'adms_direct'"/>
                 <field name="zkbio_gate_device_ids" widget="many2many_tags" options="{'no_create': True}"
                        readonly="zkbio_effective_mode == 'adms_direct'"/>

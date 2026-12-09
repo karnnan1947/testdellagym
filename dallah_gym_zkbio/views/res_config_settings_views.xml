@@ -117,6 +117,7 @@
                                     <field name="name" string="Branch Name"/>
                                     <field name="zkbio_branch_mode" string="Connection"/>
                                     <field name="zkbio_effective_mode" string="Effective"/>
+                                    <field name="zkbio_dept_code" string="Dept Code"/>
                                     <field name="zkbio_group_id" string="ZKBio Access Group"/>
                                     <field name="zkbio_gate_device_ids" string="ZKBio Devices" widget="many2many_tags"/>
                                     <field name="zkbio_adms_device_ids" string="Direct Terminals" widget="many2many_tags"/>

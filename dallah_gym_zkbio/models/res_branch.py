@@ -63,6 +63,10 @@ class ResBranch(models.Model):
     zkbio_access_group_id = fields.Char(
         string='ZKBio Access Group ID (manual)',
         help='Manual fallback, used only when no access group is picked above (e.g. GRP_IZGHAWA_MEN).')
+    zkbio_dept_code = fields.Char(
+        string='ZKBio Department Code',
+        help='ZKBio department code (deptCode) for members and staff of this branch '
+             '(e.g. 1 for BBU, 3 for BBM, 4 for UHD, 5 for LP). Leave blank to use the global default in Settings.')
     zkbio_device_ids = fields.Char(
         string='Turnstile Devices (manual)',
         help='Manual fallback: comma-separated ZKBio device names / serials (e.g. ProFace-BBM-01, ProFace-BBM-02). '
