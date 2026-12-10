@@ -2,7 +2,7 @@ import { Component, onWillStart, proxy, useProps, t } from "@odoo/owl";
 import { Dialog } from "@web/core/dialog/dialog";
 import { usePos } from "@point_of_sale/app/hooks/pos_hook";
 import { _t } from "@web/core/l10n/translation";
-import { computeGymEndDate } from "./models";
+import { computeGymEndDate, toIsoDateStr } from "./models";
 
 const { DateTime } = luxon;
 
@@ -41,7 +41,7 @@ export class GymCheckoutModal extends Component {
                 .filter((b) => !counterBranch || Boolean(b.is_ladies_branch) === isLadies)
                 .map((b) => b.id);
         this.state = proxy({
-            startDate: existingStart ? String(existingStart) : DateTime.now().toISODate(),
+            startDate: toIsoDateStr(existingStart) || DateTime.now().toISODate(),
             allowedBranchIds: new Set(initialBranchIds),
             ptBranchId: config.gym_branch_id?.id || false,
             coachId: firstPt?.coach_id?.id || false,

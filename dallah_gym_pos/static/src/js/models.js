@@ -44,12 +44,28 @@ export function getGymGenderError(pos, order) {
 }
 
 /**
+ * Normalize a Luxon DateTime, ISO timestamp string, or YYYY-MM-DD string to YYYY-MM-DD (or "").
+ */
+export function toIsoDateStr(value) {
+    if (!value) {
+        return "";
+    }
+    if (typeof value.toISODate === "function") {
+        return value.toISODate() || "";
+    }
+    const str = String(value);
+    const match = str.match(/^(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : "";
+}
+
+/**
  * Same rule as gym.membership._end_date_for(): start + duration - 1 day.
  */
 export function computeGymEndDate(product, startDate) {
     const value = product.membership_duration_val || 0;
     const unit = product.membership_duration_unit || "months";
-    const start = typeof startDate === "string" ? DateTime.fromISO(startDate) : startDate;
+    const iso = toIsoDateStr(startDate);
+    const start = iso ? DateTime.fromISO(iso) : startDate;
     if (!value || !start?.isValid) {
         return start;
     }

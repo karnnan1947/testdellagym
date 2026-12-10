@@ -2,7 +2,7 @@ import { patch } from "@web/core/utils/patch";
 import OrderPaymentValidation from "@point_of_sale/app/utils/order_payment_validation";
 import { AlertDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { _t } from "@web/core/l10n/translation";
-import { getGymGenderError } from "./models";
+import { getGymGenderError, toIsoDateStr } from "./models";
 
 /**
  * Re-check the coach slots on the server right before the order is validated.
@@ -30,12 +30,8 @@ patch(OrderPaymentValidation.prototype, {
                 product_id: line.product_id.id,
                 coach_id: line.coach_id.id,
                 pt_slot_hour: line.pt_slot_hour,
-                membership_start_date: line.membership_start_date
-                    ? String(line.membership_start_date)
-                    : false,
-                membership_end_date: line.membership_end_date
-                    ? String(line.membership_end_date)
-                    : false,
+                membership_start_date: toIsoDateStr(line.membership_start_date) || false,
+                membership_end_date: toIsoDateStr(line.membership_end_date) || false,
             }));
         if (!lines.length) {
             return true;
